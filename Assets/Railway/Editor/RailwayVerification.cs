@@ -1,0 +1,125 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using UnityEngine;
+using UnityEditor;
+namespace ModelRailway.Editor
+{
+    public static class RailwayVerification
+    {
+        static int assertions;
+        static void Check(bool ok,string message){assertions++;if(!ok)throw new Exception("Railway verification failed: "+message);}
+        static void Near(double a,double b,double epsilon,string message)=>Check(Math.Abs(a-b)<=epsilon,message+" ["+a.ToString("R",CultureInfo.InvariantCulture)+" vs "+b.ToString("R",CultureInfo.InvariantCulture)+"]");
+        static void Bits(double a,double b,string message)=>Check(BitConverter.DoubleToInt64Bits(a)==BitConverter.DoubleToInt64Bits(b),message);
+        static LayoutModel Circle(string specId="r2-45")
+        {
+            var layout=new LayoutModel();var spec=RailwayCatalogue.Track(specId);int count=(int)(360/spec.angleDegrees);
+            for(int i=0;i<count;i++)
+            {
+                var t=new TrackModel(spec,new MmPoint(-spec.radiusMm,0)+spec.Point(spec.LengthMm*i),i*spec.angleDegrees*Math.PI/180);
+                layout.tracks.Add(t);layout.ConnectTouching(t);
+            }
+            return layout;
+        }
+        [MenuItem("Railway/Verify core systems")]
+        public static void RunMenu()=>Debug.Log(RunAll());
+        public static string RunAll()
+        {
+            assertions=0;
+            Check(RailwayCatalogue.Tracks.Count==8,"catalogue has the requested eight pieces");
+            Near(RailwayCatalogue.Track("s168").LengthMm,168,0,"standard straight");
+            Near(RailwayCatalogue.Track("s335").LengthMm,335,0,"double straight uses authored 335, not 336");
+            Near(RailwayCatalogue.OO.gaugeMm,16.5,0,"OO gauge");
+            foreach(string id in new[]{"r1-45","r2-45","r3-45","r1-22","r2-22","r3-22"})
+            {
+                var circle=Circle(id);
+                foreach(var t in circle.tracks)for(int e=0;e<2;e++)
+                {
+                    Check(t.links[e].HasValue,id+" closed endpoint");
+                    var link=t.links[e].Value;Near((t.End(e).Position-link.Position).Length,0,1e-8,id+" double-precision endpoint coincidence");
+                }
+                var cursor=new TrackCursor(circle.tracks[0],0,1);
+                double circumference=2*Math.PI*circle.tracks[0].spec.radiusMm;
+                Check(cursor.Offset(circumference*250+10.123456789,out var after),"multi-lap traversal");
+                Near((after.Position-circle.tracks[0].Point(10.123456789)).Length,0,1e-5,"multi-lap accumulated precision");
+            }
+            // Final dragged piece must snap one end, then independently close its opposite end.
+            var loop=Circle();var last=loop.tracks[7];loop.Disconnect(last);loop.tracks.Remove(last);
+            last.origin+=new MmPoint(7.123456789,-2.987654321);last.yawRadians+=0.02;
+            Check(loop.SnapPose(last),"primary snap captured");loop.tracks.Add(last);
+            Check(loop.ConnectTouching(last)==2,"opposite-end check closes loop");
+            foreach(var l in last.links)Check(l.HasValue,"both final endpoints connected");
+            // Reversed straight: end 1 to end 1 flips the local traversal and rail polarity.
+            var open=new LayoutModel();var straight=RailwayCatalogue.Track("s168");
+            var a=new TrackModel(straight,new MmPoint(0,-200));var b=new TrackModel(straight,new MmPoint(0,136),Math.PI);
+            open.tracks.Add(a);open.tracks.Add(b);Check(open.ConnectTouching(b)==1,"reversed straight connected");
+            var start=new TrackCursor(a,120,1);Check(start.Offset(80,out var reversed),"traverse reversed join");
+            Check(reversed.track==b&&reversed.forward==-1,"cursor orientation flips");Near(reversed.distanceMm,136,1e-10,"reversed cursor distance");
+            var source=new ControllerModel{feeder=a,throttle=0.7,direction=TravelDirection.Right};
+            var supplies=new List<ControllerModel>{source};var stock=new List<LocomotiveModel>();var dc=new AnalogueDcSystem();
+            dc.Solve(open,supplies,stock);Near(a.drive,0.7,0,"feeder drive");Near(b.drive,-0.7,0,"propagated reversed drive");
+            var isolated=new TrackModel(straight,new MmPoint(300,0));open.tracks.Add(isolated);dc.Solve(open,supplies,stock);Near(isolated.drive,0,0,"isolated circuit stays off");
+            var source2=new ControllerModel{feeder=b,throttle=0.7,direction=TravelDirection.Right};supplies.Add(source2);dc.Solve(open,supplies,stock);
+            Check(source.fault&&source2.fault&&a.fault&&b.fault,"conflicting controllers fault entire component");
+            Near(a.drive,0,0,"fault cuts power");source2.feederPolarity=-1;dc.Solve(open,supplies,stock);Check(!a.fault,"matching supplies allowed");
+            source2.direction=TravelDirection.Off;dc.Solve(open,supplies,stock);Near(a.drive,0.7,0,"off supply disconnects");
+            source.direction=TravelDirection.Off;dc.Solve(open,supplies,stock);Near(a.drive,0,0,"centre off cuts circuit");
+            // Four wheels and both supported multi-bogie configurations remain on the analytic rail.
+            var single=new LayoutModel();var rail=new TrackModel(straight,new MmPoint(0,-84));single.tracks.Add(rail);
+            var loco=new LocomotiveModel{placed=true,cursor=new TrackCursor(rail,84,1)};stock.Add(loco);
+            source=new ControllerModel{feeder=rail,throttle=1,direction=TravelDirection.Right};supplies=new List<ControllerModel>{source};
+            dc.Solve(single,supplies,stock);for(int i=0;i<1000;i++)loco.Tick(0.01);
+            Near(loco.cursor.distanceMm,152,1e-7,"leading axle stops at open end");Near(loco.speedMmPerSecond,0,0,"open-end speed zero");
+            Check(loco.axles.Count==2,"0-4-0 has two axles");foreach(var axle in loco.axles)Check(axle.distanceMm>=0&&axle.distanceMm<=168,"all wheelsets remain on rail");
+            source.direction=TravelDirection.Left;dc.Solve(single,supplies,stock);for(int i=0;i<1000;i++)loco.Tick(0.01);
+            Near(loco.cursor.distanceMm,16,1e-7,"reverse stops at opposite open end");
+            source.direction=TravelDirection.Off;dc.Solve(single,supplies,stock);loco.Tick(0.1);Near(loco.speedMmPerSecond,0,0,"off stops loco");
+            loco.bogies.Clear();loco.bogies.Add(new BogieDefinition(2,-16));loco.bogies.Add(new BogieDefinition(2,16));
+            Check(loco.CanOccupy(new TrackCursor(rail,84,1),loco.axles)&&loco.axles.Count==2,"two-wheel bogies supported");
+            loco.bogies.Clear();loco.bogies.Add(new BogieDefinition(4,-25,12));loco.bogies.Add(new BogieDefinition(4,25,12));
+            Check(loco.CanOccupy(new TrackCursor(rail,84,1),loco.axles)&&loco.axles.Count==4,"four-wheel bogies supported");
+            bool invalid=false;try{new BogieDefinition(6,0);}catch(ArgumentOutOfRangeException){invalid=true;}Check(invalid,"unsupported bogies rejected");
+            // Curve-following axles, joins, continuous direction and loop motion.
+            loop=Circle();loco=new LocomotiveModel{placed=true,cursor=new TrackCursor(loop.tracks[0],20,1)};
+            source=new ControllerModel{feeder=loop.tracks[0],throttle=0.75,direction=TravelDirection.Right};
+            dc.Solve(loop,new[]{source},new[]{loco});
+            for(int i=0;i<4000;i++)
+            {
+                loco.Tick(0.01);
+                if(i%100==0)
+                {
+                    Check(loco.CanOccupy(loco.cursor,loco.axles),"curve wheelsets on connected rails");
+                    foreach(var axle in loco.axles)
+                    {
+                        Near((axle.Position-new MmPoint(0,0)).Length,438,1e-8,"axle follows exact circular spline");
+                        Check(loco.speedMmPerSecond>=0,"loco body-forward direction stays consistent across joins");
+                    }
+                }
+            }
+            // Persist doubles bit-for-bit, including sub-millimetre positions and radians.
+            var session=new LayoutSession{layout=loop};session.controllers.Add(source);session.locomotives.Add(loco);
+            var precise=new TrackModel(straight,new MmPoint(123.45678901234567,-500.1234567890123),0.12345678901234567);loop.tracks.Add(precise);
+            loop.widthMm=1800.1234567890123;loop.depthMm=1400.9876543210987;
+            source.position=new MmPoint(100.12345678901235,-600.9876543210987);
+            source.throttle=0.12345678901234567;
+            string json=LayoutPersistence.Serialize(session);var loaded=LayoutPersistence.Deserialize(json);
+            Bits(loaded.layout.widthMm,loop.widthMm,"board width round trip");Bits(loaded.layout.depthMm,loop.depthMm,"board depth round trip");
+            for(int i=0;i<loop.tracks.Count;i++)
+            {
+                var old=loop.tracks[i];var copy=loaded.layout.tracks[i];
+                Bits(old.origin.x,copy.origin.x,"X pose bit-exact");Bits(old.origin.z,copy.origin.z,"Z pose bit-exact");Bits(old.yawRadians,copy.yawRadians,"yaw bit-exact");
+                for(int e=0;e<2;e++)Check(old.links[e]?.track.id==copy.links[e]?.track.id&&old.links[e]?.end==copy.links[e]?.end,"topology round trip");
+            }
+            Bits(loaded.controllers[0].throttle,source.throttle,"throttle round trip");Bits(loaded.controllers[0].position.x,source.position.x,"controller pose round trip");
+            Bits(loaded.locomotives[0].cursor.distanceMm,loco.cursor.distanceMm,"loco cursor round trip");
+            Check(LayoutPersistence.ConstructionCsv(loop).Contains(precise.origin.x.ToString("R",CultureInfo.InvariantCulture)),"CSV preserves full numeric precision");
+            invalid=false;try{LayoutPersistence.Deserialize(json.Replace("\"units\":\"mm\"","\"units\":\"metres\""));}catch(System.IO.InvalidDataException){invalid=true;}Check(invalid,"wrong units rejected");
+            var otherScale=new TrackDefinition("test","test",168,scaleId:"unsupported");
+            Check(!LayoutModel.Compatible(a,new TrackModel(otherScale,new MmPoint(0,0))),"different gauges/scales cannot snap");
+            var report=$"PASS: {assertions} assertions. Authored geometry, 6 closed circles, two-end snap, reversed traversal, DC conflicts, open ends, 2/4-wheel bogies, spline following, bit-exact double JSON and full-precision CSV.";
+            Debug.Log(report);return report;
+        }
+    }
+}
+

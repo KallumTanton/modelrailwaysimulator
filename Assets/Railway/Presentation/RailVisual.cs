@@ -1,0 +1,62 @@
+using System.Collections.Generic;
+using UnityEngine;
+namespace ModelRailway
+{
+    public static class Palette
+    {
+        static Color Hex(string s) { ColorUtility.TryParseHtmlString(s, out var c); return c; }
+        public static readonly Color Ink = Hex("#16262C"), Panel = Hex("#20343B"), Paper = Hex("#E9E4D8"),
+            Muted = Hex("#A7BCBD"), Wood = Hex("#BA8756"), Sleeper = Hex("#513F34"), Rail = Hex("#BFCACC"),
+            Floor = Hex("#737E7A"), Wall = Hex("#C6C5B5"), Green = Hex("#397361"), Accent = Hex("#E9B65C"),
+            Positive = Hex("#F4A352"), Negative = Hex("#50BFD2"), Fault = Hex("#E76462"), Off = Hex("#658085");
+    }
+    public static class RailVisual
+    {
+        public const double BoardTop = 1.012, RailTop = 1.018;
+        static readonly Dictionary<Color, Material> materials = new Dictionary<Color, Material>();
+        public static Material Material(Color color)
+        {
+            if (materials.TryGetValue(color, out var m) && m) return m;
+            m = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "Railway palette " + ColorUtility.ToHtmlStringRGB(color), color = color };
+            m.SetFloat("_Smoothness", 0.25f); materials[color] = m; return m;
+        }
+        public static GameObject Shape(string name, Transform parent, Vector3 at, Vector3 size, Color color, PrimitiveType type = PrimitiveType.Cube, bool collider = false)
+        {
+            var go = GameObject.CreatePrimitive(type); go.name = name; go.transform.SetParent(parent, false);
+            go.transform.localPosition = at; go.transform.localScale = size; go.GetComponent<Renderer>().sharedMaterial = Material(color);
+            var c = go.GetComponent<Collider>(); if (!collider && c) { if(Application.isPlaying) Object.Destroy(c); else Object.DestroyImmediate(c); }
+            return go;
+        }
+        public static GameObject Segment(string name, Transform parent, Vector3 a, Vector3 b, float width, float height, Color color, bool collider = false)
+        {
+            var go = Shape(name, parent, (a + b) / 2, new Vector3(width, height, Vector3.Distance(a, b)), color, collider: collider);
+            go.transform.localRotation = Quaternion.LookRotation(b - a); return go;
+        }
+        public static void Tint(GameObject go, Color color) { foreach (var r in go.GetComponentsInChildren<Renderer>()) r.sharedMaterial = Material(color); }
+        public static void Room(Transform parent)
+        {
+            Shape("Garage floor · 5 x 6 m", parent, new Vector3(0,-0.06f,0), new Vector3(5,0.12f,6), Palette.Floor);
+            Shape("Back wall", parent, new Vector3(0,1.4f,3), new Vector3(5,2.8f,0.12f), Palette.Wall);
+            Shape("Side wall", parent, new Vector3(-2.5f,1.4f,0), new Vector3(0.12f,2.8f,6), Palette.Wall);
+            Shape("Wall trim", parent, new Vector3(0,0.07f,2.91f), new Vector3(5,0.14f,0.05f), Palette.Ink);
+            Shape("Side trim", parent, new Vector3(-2.41f,0.07f,0), new Vector3(0.05f,0.14f,6), Palette.Ink);
+            Shape("Garage door", parent, new Vector3(0,1.15f,2.92f), new Vector3(2.8f,2.3f,0.05f), Palette.Off);
+            for (int i=1;i<8;i++) Shape("Door seam", parent, new Vector3(0,i*0.28f,2.885f), new Vector3(2.8f,0.012f,0.008f), Palette.Ink);
+            Shape("Door handle", parent, new Vector3(0,0.7f,2.84f), new Vector3(0.24f,0.03f,0.04f), Palette.Accent);
+            Shape("Window frame", parent, new Vector3(-2.42f,1.9f,0.6f), new Vector3(0.04f,0.85f,1.4f), Palette.Ink);
+            Shape("Window sky", parent, new Vector3(-2.39f,1.9f,0.6f), new Vector3(0.02f,0.72f,1.25f), Palette.Negative);
+            Shape("Window mullion", parent, new Vector3(-2.36f,1.9f,0.6f), new Vector3(0.02f,0.72f,0.04f), Palette.Paper);
+            Shape("Tool cabinet", parent, new Vector3(-2.05f,0.48f,-1.8f), new Vector3(0.65f,0.96f,1.15f), Palette.Green);
+            for(int i=0;i<4;i++) Shape("Drawer pull",parent,new Vector3(-1.7f,0.22f+i*0.20f,-1.8f),new Vector3(0.04f,0.025f,0.5f),Palette.Accent);
+            Shape("Workshop lamp",parent,new Vector3(-2.1f,2.5f,-1),new Vector3(0.5f,0.06f,0.14f),Palette.Paper);
+        }
+        public static void Board(Transform parent, LayoutModel layout)
+        {
+            float w = (float)(layout.widthMm/1000), d = (float)(layout.depthMm/1000);
+            Shape("12 mm hardwood baseboard",parent,new Vector3(0,1.006f,0),new Vector3(w,0.012f,d),Palette.Wood, collider: true);
+            for(int x=-1;x<=1;x+=2) for(int z=-1;z<=1;z+=2)
+                Shape("1000 mm corner leg",parent,new Vector3(x*(w/2-0.025f),0.5f,z*(d/2-0.025f)),new Vector3(0.05f,1,0.05f),Palette.Sleeper);
+        }
+    }
+}
+

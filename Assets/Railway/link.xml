@@ -1,0 +1,10 @@
+<linker>
+  <assembly fullname="Assembly-CSharp">
+    <type fullname="ModelRailway.LayoutPersistence/Document" preserve="all" />
+    <type fullname="ModelRailway.LayoutPersistence/TrackRecord" preserve="all" />
+    <type fullname="ModelRailway.LayoutPersistence/ControllerRecord" preserve="all" />
+    <type fullname="ModelRailway.LayoutPersistence/LocoRecord" preserve="all" />
+    <type fullname="ModelRailway.LayoutPersistence/BogieRecord" preserve="all" />
+  </assembly>
+</linker>
+
