@@ -5,6 +5,8 @@
     <type fullname="ModelRailway.LayoutPersistence/ControllerRecord" preserve="all" />
     <type fullname="ModelRailway.LayoutPersistence/LocoRecord" preserve="all" />
     <type fullname="ModelRailway.LayoutPersistence/BogieRecord" preserve="all" />
+    <type fullname="ModelRailway.LayoutPersistence/RampRecord" preserve="all" />
+    <type fullname="ModelRailway.LayoutPersistence/CouplingRecord" preserve="all" />
   </assembly>
 </linker>
 

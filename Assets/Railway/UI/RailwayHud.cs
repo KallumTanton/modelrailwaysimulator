@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -13,7 +14,8 @@ namespace ModelRailway
         readonly Dictionary<string,GameObject> tabs=new Dictionary<string,GameObject>();
         readonly Dictionary<string,UnityEngine.UI.Image> tabImages=new Dictionary<string,UnityEngine.UI.Image>();
         TMP_Text status,telemetry,controllerName,percent,feeder,selection,modeText,overview;
-        TMP_InputField width,depth,poseX,poseZ,poseYaw;
+        TMP_InputField width,depth,poseX,poseZ,poseYaw,historyLimit;
+        UnityEngine.UI.Button undoButton,redoButton;
         RotaryDial dial;
         UnityEngine.UI.Image left,off,right;
         string currentTab="Track"; ControllerModel lastController;
@@ -28,7 +30,7 @@ namespace ModelRailway
         TMP_Text Text(string name,Transform parent,string value,float x,float y,float w,float h,float size=17,Color? color=null)
         {
             var r=Rect(name,parent,x,y,w,h);var t=r.gameObject.AddComponent<TextMeshProUGUI>();t.font=font;t.text=value;t.fontSize=size;t.color=color??Palette.Paper;
-            t.raycastTarget=false;t.textWrappingMode=TextWrappingModes.Normal;t.overflowMode=TextOverflowModes.Ellipsis;t.characterSpacing=1;t.fontStyle=FontStyles.Normal;return t;
+            t.raycastTarget=false;t.textWrappingMode=TextWrappingModes.Normal;t.overflowMode=TextOverflowModes.Truncate;t.characterSpacing=1;t.fontStyle=FontStyles.Normal;return t;
         }
         UnityEngine.UI.Button Button(string name,Transform parent,string label,float x,float y,float w,float h,Action click=null,Color? color=null)
         {
@@ -65,11 +67,13 @@ namespace ModelRailway
             header.rectTransform.anchorMax=new Vector2(1,1);header.rectTransform.sizeDelta=new Vector2(0,70);
             Text("Brand",header.transform,"MODEL RAILWAY / WORKSHOP",24,13,630,35,26).fontStyle=FontStyles.Bold;
             Text("Subtitle",header.transform,"GARAGE  /  OO  /  ANALOGUE DC",25,46,650,20,12,Palette.Muted);
-            var actions=Rect("Header actions",header.transform,0,14,500,42);actions.anchorMin=actions.anchorMax=new Vector2(1,1);actions.pivot=new Vector2(1,1);actions.anchoredPosition=new Vector2(-20,-14);
-            Button("Save",actions,"Save",0,0,86,40,sim.Save);
-            Button("Load",actions,"Load",94,0,86,40,sim.Load);
-            Button("Export",actions,"Export CSV",188,0,118,40,sim.ExportCsv);
-            Button("Physical",actions,"View  [V / B]",314,0,180,40,()=>sim.SetView((sim.ViewMode+1)%3));
+            var actions=Rect("Header actions",header.transform,0,14,690,42);actions.anchorMin=actions.anchorMax=new Vector2(1,1);actions.pivot=new Vector2(1,1);actions.anchoredPosition=new Vector2(-20,-14);
+            undoButton=Button("Undo",actions,"Undo",0,0,80,40,sim.Undo);
+            redoButton=Button("Redo",actions,"Redo",88,0,80,40,sim.Redo);
+            Button("Save",actions,"Save",176,0,80,40,sim.Save);
+            Button("Load",actions,"Load",264,0,80,40,sim.Load);
+            Button("Export",actions,"Export CSV",352,0,118,40,sim.ExportCsv);
+            Button("Physical",actions,"View  [V / B]",478,0,200,40,()=>sim.SetView((sim.ViewMode+1)%3));
             var sidebar=Panel("Catalogue sidebar",canvas,18,88,320,704,Palette.Panel,true);
             sidebar.rectTransform.anchorMin=new Vector2(0,0);sidebar.rectTransform.anchorMax=new Vector2(0,1);
             sidebar.rectTransform.offsetMin=new Vector2(18,100);sidebar.rectTransform.offsetMax=new Vector2(338,-88);
@@ -101,14 +105,14 @@ namespace ModelRailway
             }
             var pointerPivot=Rect("Dial pointer pivot",face.transform,0,0,1,1);pointerPivot.anchorMin=pointerPivot.anchorMax=new Vector2(0.5f,0.5f);pointerPivot.pivot=new Vector2(0.5f,0.5f);pointerPivot.anchoredPosition=Vector2.zero;
             Panel("Pointer",pointerPivot,-2,-6,4,36,Palette.Accent);
-            dial.pointer=pointerPivot;dial.changed=value=>{if(sim.ActiveController!=null)sim.ActiveController.throttle=value;};
+            dial.pointer=pointerPivot;dial.started=sim.BeginDialEdit;dial.changed=sim.SetThrottle;dial.ended=sim.EndDialEdit;
             percent=Text("Throttle value",control.transform,"0%",173,148,120,50,36,Palette.Accent);
             Text("Throttle label",control.transform,"ANALOGUE\n270° / 0–100%",171,204,123,48,13,Palette.Muted);
             telemetry=Text("Electrical telemetry",control.transform,"",18,277,280,22,12,Palette.Muted);
             var footer=Panel("Footer",canvas,0,0,1600,82,Palette.Ink,true);
             footer.rectTransform.anchorMin=new Vector2(0,0);footer.rectTransform.anchorMax=new Vector2(1,0);footer.rectTransform.pivot=new Vector2(0,0);footer.rectTransform.anchoredPosition=Vector2.zero;footer.rectTransform.sizeDelta=new Vector2(0,82);
             status=Text("Status",footer.transform,"",20,8,1560,39,15,Palette.Accent);
-            Text("Controls",footer.transform,"RMB orbit   ·   MMB pan   ·   Wheel zoom   ·   T top   ·   Home reset   |   Q / R rotate   ·   F reverse loco   ·   Esc cancel   |   Tab controller   ·   ↑ / ↓ throttle",20,50,1560,24,13,Palette.Muted);
+            Text("Controls",footer.transform,"Click / Ctrl-click selects · Drag moves circuit · Delete detaches / deletes | Ctrl+Z undo · Ctrl+Y redo | RMB orbit · MMB pan · Wheel zoom | Q/R rotate · F reverse · U ramp · Tab controller",20,50,1560,24,13,Palette.Muted);
             var viewPanel=Panel("View caption",canvas,365,88,650,60,Palette.Paper).rectTransform;
             modeText=Text("View name",viewPanel,"",10,4,630,25,18,Palette.Ink);
             overview=Text("Layout summary",viewPanel,"",10,32,630,22,13,Palette.Ink);
@@ -131,7 +135,10 @@ namespace ModelRailway
             },Palette.Green);
             Text("Construction",parent,"12 mm hardwood top\n1000 mm corner legs\n1 Unity unit = 1 metre\nBoard centred in garage",14,390,292,110,16);
             Button("Starter layout",parent,"Build a starter circle",14,532,292,46,sim.CreateDemo);
-            Text("Starter hint",parent,"An optional closed circle, controller and locomotive on an empty board.",14,592,292,65,14,Palette.Muted);
+            Text("Starter hint",parent,"Circle demo on an empty board.",14,590,292,30,14,Palette.Muted);
+            Text("History label",parent,"Undo limit",14,635,110,30,15,Palette.Muted);
+            historyLimit=Input("Undo limit",parent,sim.historyCapacity.ToString(Invariant),130,630,68);
+            Button("Set history limit",parent,"Apply",207,630,99,37,()=>{if(int.TryParse(historyLimit.text,out int n))sim.SetHistoryCapacity(n);else sim.SetMessage("Enter an integer undo limit.");});
         }
         void BuildTracks(Transform parent)
         {
@@ -142,7 +149,7 @@ namespace ModelRailway
                 var spec=RailwayCatalogue.Tracks[i];
                 DragButton(parent,spec.label+"\n<size=12><color=#A7BCBD>"+spec.Dimensions+"</color></size>",70+i*49,()=>sim.BeginTrack(spec));
             }
-            Text("Instructions",parent,"Drag onto board. Touch ends and release.\nQ / R rotates. Delete removes selection.",14,471,292,45,13,Palette.Muted);
+            Text("Instructions",parent,"Click / Ctrl-click selects. Drag moves circuit.\nDelete detaches, then removes. Q/R rotates.",14,471,292,45,13,Palette.Muted);
             selection=Text("Selected track",parent,"EXACT POSE / no selection",14,525,292,26,15,Palette.Accent);
             Text("Pose labels",parent,"X / mm            Z / mm           Yaw / deg",14,556,292,22,12,Palette.Muted);
             poseX=Input("X mm",parent,"0",14,581,92);poseZ=Input("Z mm",parent,"0",112,581,92);poseYaw=Input("Yaw degrees",parent,"0",210,581,96);
@@ -158,8 +165,8 @@ namespace ModelRailway
             Text("Power description",parent,"Two-rail analogue DC\nFeed any track to power its connected circuit.",14,45,292,80,16,Palette.Muted);
             DragButton(parent,"Analogue controller\n<size=12>Direction switch + 270° throttle</size>",139,sim.BeginController);
             Button("Connect feeder",parent,"Connect feeder → select track",14,207,292,45,sim.ConnectFeeder,Palette.Green);
-            Button("Disconnect feeder",parent,"Disconnect feeder",14,263,292,40,()=>{if(sim.ActiveController!=null)sim.ActiveController.feeder=null;});
-            Button("Reverse feeder",parent,"Reverse feeder polarity",14,314,292,40,()=>{if(sim.ActiveController!=null)sim.ActiveController.feederPolarity*=-1;});
+            Button("Disconnect feeder",parent,"Disconnect feeder",14,263,292,40,()=>sim.ChangeController("Disconnect feeder",c=>c.feeder=null));
+            Button("Reverse feeder",parent,"Reverse feeder polarity",14,314,292,40,()=>sim.ChangeController("Reverse feeder polarity",c=>c.feederPolarity*=-1));
             Button("Remove controller",parent,"Remove active controller",14,365,292,40,sim.RemoveController);
             Text("Keys heading",parent,"KEYBOARD",14,442,292,30,18,Palette.Accent);
             Text("Key help",parent,"Tab    Next controller\nA / D    Left / right\nSpace    Centre off\n↑ / ↓    Increase / decrease throttle\n\nActive controller has an amber outline.\nKey bindings are editable on the scene's RailwaySimulator component.",14,483,292,180,15,Palette.Muted);
@@ -167,11 +174,16 @@ namespace ModelRailway
         void BuildStock(Transform parent)
         {
             Text("Heading",parent,"ROLLING STOCK",14,0,292,34,23,Palette.Accent);
-            Text("Stock description",parent,"OO / steam locomotive",14,43,292,30,15,Palette.Muted);
+            Text("Stock description",parent,"OO / tension-lock couplings",14,43,292,30,15,Palette.Muted);
             DragButton(parent,"0-4-0 tank locomotive\n<size=12>Four driving wheels · 32 mm wheelbase</size>",99,sim.BeginLocomotive);
-            Text("Stock instructions",parent,"Drag onto track and release.\nF reverses the placement direction.\n\nWheelsets follow the rail curves. At an open end the locomotive stops with all wheels on the track.\n\nPick up an existing locomotive to move it.",14,175,292,210,16);
-            Button("Remove stock",parent,"Return locomotives to catalogue",14,420,292,45,sim.RemoveLocomotives);
-            Text("Future stock",parent,"Bogie data supports 2 and 4 wheels.\nMore scales and rolling stock can use the same traversal model.",14,500,292,110,15,Palette.Muted);
+            DragButton(parent,"Open mineral wagon\n<size=12>Four wheels · 36 mm wheelbase</size>",153,()=>sim.BeginWagon("open-wagon"));
+            DragButton(parent,"Covered goods van\n<size=12>Four wheels · 42 mm wheelbase</size>",207,()=>sim.BeginWagon("goods-van"));
+            DragButton(parent,"Uncoupling ramp\n<size=12>40 mm · straight track · select + U</size>",261,sim.BeginRamp);
+            Text("Stock instructions",parent,"Drag onto clear rails. F reverses stock.\nTouch tension-lock ends to couple.\n\nStop slack couplers over a raised ramp to release them. Pulling trains stay coupled; buffers still push with hooks raised.",14,325,292,140,15);
+            Button("Toggle ramp",parent,"Raise / lower selected ramp [U]",14,477,292,40,sim.ToggleSelectedRamps);
+            Button("Shunting demo",parent,"Build a shunting demo",14,529,292,42,sim.CreateShuntingDemo,Palette.Green);
+            Button("Remove stock",parent,"Return all rolling stock",14,583,292,40,sim.RemoveLocomotives);
+            Text("Future stock",parent,"Demo needs an empty 1700 × 1100+ mm board. Two- and four-wheel bogies supported.",14,634,292,40,13,Palette.Muted);
         }
         public void ShowTab(string name)
         {
@@ -180,7 +192,7 @@ namespace ModelRailway
             foreach(var pair in tabImages)pair.Value.color=pair.Key==name?Palette.Green:Palette.Ink;
         }
         static bool Number(string text,out double value)=>double.TryParse(text,NumberStyles.Float,Invariant,out value)&&!double.IsNaN(value)&&!double.IsInfinity(value);
-        void SetDirection(TravelDirection direction){if(sim.ActiveController!=null)sim.ActiveController.direction=direction;}
+        void SetDirection(TravelDirection direction)=>sim.SetDirection(direction);
         public void ShowPose()
         {
             if(selection==null)return;
@@ -194,7 +206,8 @@ namespace ModelRailway
             status.text=sim.Message;
             modeText.text=sim.ViewMode==0?"WORKSHOP / physical view":sim.ViewMode==1?"ABSTRACT / track connections":"ABSTRACT / electrical conduction";
             int joins=0;foreach(var t in sim.Layout.tracks)foreach(var l in t.links)if(l.HasValue)joins++;
-            overview.text=sim.Layout.tracks.Count+" pieces · "+joins/2+" joins · "+sim.Session.locomotives.Count+" locomotives · "+sim.PlacementName;
+            overview.text=sim.Layout.tracks.Count+" track · "+sim.Session.Stock.Count()+" stock · "+sim.SelectedIds.Count+" selected | Undo "+sim.History.UndoCount+" / Redo "+sim.History.RedoCount;
+            undoButton.interactable=sim.History.UndoCount>0;redoButton.interactable=sim.History.RedoCount>0;
             var c=sim.ActiveController;
             if(c!=lastController){lastController=c;EventSystem.current?.SetSelectedGameObject(null);}
             controllerName.text=c==null?"NO ACTIVE CONTROLLER":"CONTROLLER "+(sim.Session.controllers.IndexOf(c)+1)+"  /  ACTIVE";

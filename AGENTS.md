@@ -19,6 +19,10 @@ Two-rail analogue DC is the first IElectricalSystem. Opposite-polarity supplies 
 Endpoint links are reciprocal and orientation-aware; final placement checks both ends to close loops.
 All axle contacts stay on analytic track curves. Stop at unconnected ends; do not derail.
 Only two- and four-wheel bogies are supported. Geometry defines axle offsets.
+RollingStockModel is the shared model; LayoutSession.Stock includes locomotives and wagons. Never advance a coupled loco independently in the live simulation: CouplingSystem constrains the complete consist and every axle before committing movement.
+Tension locks retain load under pulling. Raised ramps lift slack hooks; temporary buffer contacts still transmit compression. Coupler and ramp positions use double analytic route distances, including reversed vehicles.
+TrackMovement operates on unions of complete connected components. Preserve internal links when detaching a selection. Click selects; a drag threshold begins movement. Delete detaches connected selections before deleting them.
+Record completed user edits with LayoutHistory, using the round-trip layout serializer. Cancelled gestures restore the original snapshot, new branches clear redo, and each drag/throttle gesture consumes one slot. Default history capacity is 10, configurable.
 Use generic catalogue names. PECO dimensions are research provenance, not in-game branding.
 Use Unity Input System and uGUI/TMP. Avoid new packages unless needed.
 
@@ -31,5 +35,6 @@ Do not add switches, digital systems, derailment, services, monetization or gene
 
 Compile via Unity CLI; run the core verification method and Play mode smoke checks. Confirm frames advance, zero console errors, inspect a capture.
 Test exact loop closure, both-end snapping, reversed connections, multi-controller conflicts, open-end stopping, 2/4-wheel bogies, independent circuits, and bit-exact layout save/load.
+Run RailwayFeatureVerification for circuit movement, detached boundary links, undo/redo capacity and branching, reversed wagon coupling, whole-consist stops, ramp slack/tension, buffer pushing and new/legacy persistence. Live-check the demo fits the board and forms a closed circuit.
 Generated Library/Temp/Logs/Artifacts must remain ignored.
 

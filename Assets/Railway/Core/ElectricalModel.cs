@@ -75,10 +75,14 @@ namespace ModelRailway
             else { yield return offsetMm - axleSpacingMm / 2; yield return offsetMm + axleSpacingMm / 2; }
         }
     }
-    public sealed class LocomotiveModel
+    public class RollingStockModel
     {
         public string id = Guid.NewGuid().ToString("N");
         public string scaleId = "oo";
+        public virtual string Kind => "locomotive";
+        public virtual string Label => "0-4-0 tank locomotive";
+        public virtual bool Powered => false;
+        public virtual double CouplingSpanMm => 100;
         public readonly List<BogieDefinition> bogies = new List<BogieDefinition> { new BogieDefinition(4, 0, 32) };
         public TrackCursor cursor;
         public bool placed, dragging;
@@ -96,10 +100,11 @@ namespace ModelRailway
             }
             return true;
         }
+        public bool Coupler(int end, out TrackCursor at) => cursor.Offset((end == 0 ? -1 : 1) * CouplingSpanMm / 2, out at);
         public void Tick(double seconds)
         {
             if (!placed || dragging || seconds <= 0) return;
-            double target = cursor.track.drive * cursor.forward * maxSpeedMmPerSecond;
+            double target = Powered ? cursor.track.drive * cursor.forward * maxSpeedMmPerSecond : 0;
             // Off and faults cut the motor immediately. Other speed changes have a short ramp.
             if (Math.Abs(target) < 1e-9) speedMmPerSecond = 0;
             else speedMmPerSecond += Math.Max(-accelerationMmPerSecond2 * seconds, Math.Min(accelerationMmPerSecond2 * seconds, target - speedMmPerSecond));
@@ -114,6 +119,22 @@ namespace ModelRailway
                 speedMmPerSecond = 0;
             }
             CanOccupy(cursor, axles);
+        }
+    }
+    public sealed class LocomotiveModel : RollingStockModel
+    {
+        public override bool Powered => true;
+    }
+    public sealed class WagonModel : RollingStockModel
+    {
+        public readonly string wagonKind;
+        public override string Kind => wagonKind;
+        public override string Label => wagonKind == "open-wagon" ? "Open mineral wagon" : "Covered goods van";
+        public override double CouplingSpanMm => wagonKind == "open-wagon" ? 90 : 100;
+        public WagonModel(string kind = "open-wagon")
+        {
+            if(kind != "open-wagon" && kind != "goods-van") throw new ArgumentException("Unknown wagon type.");
+            wagonKind = kind; bogies.Clear(); bogies.Add(new BogieDefinition(4, 0, kind == "open-wagon" ? 36 : 42));
         }
     }
 }

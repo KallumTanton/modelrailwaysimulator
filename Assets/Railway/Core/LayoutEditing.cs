@@ -1,0 +1,116 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+namespace ModelRailway
+{
+    // Complete committed edit transactions, independent of the ongoing simulation.
+    public sealed class LayoutHistory
+    {
+        public sealed class Entry { public string label, before, after; }
+        readonly List<Entry> entries = new List<Entry>();
+        int position;
+        public int Capacity { get; set; } = 10;
+        public int UndoCount => position;
+        public int RedoCount => entries.Count - position;
+        public string UndoLabel => position > 0 ? entries[position - 1].label : "";
+        public string RedoLabel => position < entries.Count ? entries[position].label : "";
+        public void Record(string label, string before, string after)
+        {
+            if(before == after) return;
+            if(position < entries.Count) entries.RemoveRange(position, entries.Count - position);
+            entries.Add(new Entry { label = label, before = before, after = after }); position++;
+            Trim();
+        }
+        public void Trim()
+        {
+            Capacity = Math.Max(1, Capacity);
+            while(entries.Count > Capacity) { entries.RemoveAt(0); position = Math.Max(0, position - 1); }
+        }
+        public string Undo() => position > 0 ? entries[--position].before : null;
+        public string Redo() => position < entries.Count ? entries[position++].after : null;
+    }
+    // A rigid operation on complete connected components. No rendered transforms are read.
+    public sealed class TrackMovement
+    {
+        public readonly HashSet<TrackModel> tracks = new HashSet<TrackModel>();
+        readonly Dictionary<TrackModel, (MmPoint origin, double yaw)> original = new Dictionary<TrackModel, (MmPoint, double)>();
+        public readonly TrackModel anchor;
+        public TrackMovement(LayoutModel layout, IEnumerable<TrackModel> selection, TrackModel anchor)
+        {
+            this.anchor = anchor;
+            foreach(var t in selection) tracks.UnionWith(layout.Component(t));
+            foreach(var t in tracks) original[t] = (t.origin, t.yawRadians);
+        }
+        public void Restore() { foreach(var p in original) { p.Key.origin = p.Value.origin; p.Key.yawRadians = p.Value.yaw; } }
+        public void Apply(MmPoint anchorPosition, double deltaRadians)
+        {
+            var pivot = original[anchor].origin;
+            foreach(var p in original)
+            {
+                p.Key.origin = anchorPosition + (p.Value.origin - pivot).Rotate(deltaRadians);
+                p.Key.yawRadians = p.Value.yaw + deltaRadians;
+            }
+        }
+        public bool Fits(LayoutModel layout) => tracks.All(t => layout.Fits(t));
+        public bool Snap(LayoutModel layout, double captureMm = 25)
+        {
+            TrackEnd? source = null, target = null; double best = captureMm;
+            foreach(var a in tracks) foreach(var b in layout.tracks)
+            {
+                if(tracks.Contains(b) || !LayoutModel.Compatible(a,b)) continue;
+                for(int i=0;i<2;i++) for(int j=0;j<2;j++)
+                {
+                    if(a.links[i].HasValue || b.links[j].HasValue) continue;
+                    double distance = (a.End(i).Position-b.End(j).Position).Length;
+                    if(distance < best) { best = distance; source = a.End(i); target = b.End(j); }
+                }
+            }
+            if(!source.HasValue) return false;
+            var src = source.Value; var dst = target.Value; var pivot = src.Position;
+            double rotation = Math.Atan2(-dst.Outward.x,-dst.Outward.z) - Math.Atan2(src.Outward.x,src.Outward.z);
+            foreach(var t in tracks) { t.origin = dst.Position + (t.origin-pivot).Rotate(rotation); t.yawRadians += rotation; }
+            return true;
+        }
+        public int Connect(LayoutModel layout) => tracks.Sum(t => layout.ConnectTouching(t));
+        public static int Detach(LayoutModel layout, HashSet<TrackModel> selected)
+        {
+            int count = 0;
+            foreach(var t in selected) for(int e=0;e<2;e++)
+            {
+                var link = t.links[e]; if(!link.HasValue || selected.Contains(link.Value.track)) continue;
+                link.Value.track.links[link.Value.end] = null; t.links[e] = null; count++;
+            }
+            return count;
+        }
+    }
+    public static class RailPath
+    {
+        public static bool Distance(TrackCursor from, TrackCursor to, double maximumMm, out double signedMm)
+        {
+            signedMm = 0; if(from.track == null || to.track == null) return false;
+            if(from.track == to.track)
+            {
+                double d = (to.distanceMm-from.distanceMm)*from.forward;
+                if(Math.Abs(d) <= maximumMm) { signedMm = d; return true; }
+            }
+            for(int direction=-1;direction<=1;direction+=2)
+            {
+                var cursor = from; double travelled = 0;
+                for(int guard=0;guard<10000;guard++)
+                {
+                    int sign = cursor.forward*direction; int end = sign > 0 ? 1 : 0;
+                    travelled += sign > 0 ? cursor.track.spec.LengthMm-cursor.distanceMm : cursor.distanceMm;
+                    if(travelled > maximumMm || !cursor.track.links[end].HasValue) break;
+                    var next = cursor.track.links[end].Value;
+                    cursor = new TrackCursor(next.track, next.end == 0 ? 0 : next.track.spec.LengthMm, (next.end == 0 ? 1 : -1)*direction);
+                    if(cursor.track == to.track)
+                    {
+                        double distance = travelled + (next.end == 0 ? to.distanceMm : to.track.spec.LengthMm-to.distanceMm);
+                        if(distance <= maximumMm) { signedMm = distance*direction; return true; }
+                    }
+                }
+            }
+            return false;
+        }
+    }
+}

@@ -3,9 +3,11 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 namespace ModelRailway
 {
-    public sealed class RotaryDial : MonoBehaviour, IPointerDownHandler, IDragHandler
+    public sealed class RotaryDial : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
     {
         public Action<double> changed;
+        public Action started,ended;
+        bool editing;
         public RectTransform pointer;
         public double Value { get; private set; }
         float lastAngle;
@@ -18,12 +20,15 @@ namespace ModelRailway
         public void OnPointerDown(PointerEventData e)
         {
             if(e.button!=PointerEventData.InputButton.Left)return;
+            editing=true;started?.Invoke();
             lastAngle=Angle(e);SetValue((Math.Clamp(lastAngle,-135,135)+135)/270.0);changed?.Invoke(Value);
         }
         public void OnDrag(PointerEventData e)
         {
             float angle=Angle(e);SetValue(Value+Mathf.DeltaAngle(lastAngle,angle)/270.0);lastAngle=angle;changed?.Invoke(Value);
         }
+        public void OnPointerUp(PointerEventData e){if(editing){editing=false;ended?.Invoke();}}
+        void OnDisable(){if(editing){editing=false;ended?.Invoke();}}
     }
 }
 

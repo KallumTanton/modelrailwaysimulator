@@ -1,0 +1,84 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+namespace ModelRailway
+{
+    public abstract class RollingStockView : MonoBehaviour
+    {
+        public RollingStockModel Model { get; private set; }
+        protected Transform body;
+        readonly List<Transform> axles=new List<Transform>(),wheels=new List<Transform>();
+        readonly Transform[] couplers=new Transform[2],hooks=new Transform[2];
+        readonly Dictionary<Renderer,Material> originals=new Dictionary<Renderer,Material>();
+        GameObject highlight;double roll;bool tinted;
+        protected abstract void BuildBody(Transform parent);
+        public void Rebind(RollingStockModel model){Model=model;Present(0);}
+        public void Build(RollingStockModel model)
+        {
+            Model=model;body=new GameObject(model.Label).transform;body.SetParent(transform,false);BuildBody(body);
+            foreach(var r in body.GetComponentsInChildren<Renderer>())originals[r]=r.sharedMaterial;
+            highlight=new GameObject("Selected stock");highlight.transform.SetParent(body,false);float length=(float)(model.CouplingSpanMm/1000);
+            for(int s=-1;s<=1;s+=2)
+            {
+                RailVisual.Shape("Selection edge",highlight.transform,new Vector3(s*0.019f,0.009f,0),new Vector3(0.002f,0.002f,length),Palette.Accent);
+                RailVisual.Shape("Selection edge",highlight.transform,new Vector3(0,0.009f,s*length/2),new Vector3(0.04f,0.002f,0.002f),Palette.Accent);
+            }
+            highlight.SetActive(false);
+            foreach(var bogie in model.bogies)foreach(double offset in bogie.AxleOffsets())
+            {
+                var axle=new GameObject("Spline-following wheelset").transform;axle.SetParent(transform,false);axles.Add(axle);
+                float half=(float)((RailwayCatalogue.Scale(model.scaleId).gaugeMm/2+0.6)/1000);
+                for(int side=-1;side<=1;side+=2)
+                {
+                    var wheel=RailVisual.Shape("Wheel",axle,new Vector3(side*half,0,0),new Vector3(0.013f,0.0015f,0.013f),Palette.Ink,PrimitiveType.Cylinder);
+                    wheel.transform.localRotation=Quaternion.Euler(0,0,90);wheels.Add(wheel.transform);
+                    RailVisual.Shape("Hub",axle,new Vector3(side*(half+0.0016f),0,0),new Vector3(0.003f,0.001f,0.003f),Palette.Accent,PrimitiveType.Cylinder).transform.localRotation=Quaternion.Euler(0,0,90);
+                }
+            }
+            for(int e=0;e<2;e++)
+            {
+                var root=new GameObject("Tension lock "+e).transform;root.SetParent(transform,false);couplers[e]=root;
+                RailVisual.Shape("Drawbar",root,new Vector3(0,0,-0.006f),new Vector3(0.003f,0.0015f,0.014f),Palette.Rail);
+                for(int s=-1;s<=1;s+=2)RailVisual.Shape("Tension loop side",root,new Vector3(s*0.006f,0,0),new Vector3(0.0012f,0.0015f,0.008f),Palette.Rail);
+                RailVisual.Shape("Tension loop bar",root,new Vector3(0,0,0.004f),new Vector3(0.013f,0.0015f,0.0012f),Palette.Rail);
+                var hook=new GameObject("Lifting hook").transform;hook.SetParent(root,false);hooks[e]=hook;
+                RailVisual.Shape("Hook arm",hook,new Vector3(0.002f,0.002f,0),new Vector3(0.0014f,0.0014f,0.009f),Palette.Accent);
+                RailVisual.Shape("Hook catch",hook,new Vector3(0.002f,0.0005f,0.004f),new Vector3(0.0014f,0.004f,0.0014f),Palette.Accent);
+                RailVisual.Shape("Ramp pin",hook,new Vector3(0.002f,-0.004f,-0.002f),new Vector3(0.0014f,0.009f,0.0014f),Palette.Rail);
+            }
+        }
+        public void Preview(MmPoint point,bool valid)
+        {
+            body.position=point.Render(RailVisual.RailTop);body.rotation=Quaternion.identity;RailVisual.Tint(body.gameObject,valid?Palette.Green:Palette.Fault);tinted=true;
+            foreach(var a in axles)a.gameObject.SetActive(false);foreach(var c in couplers)c.gameObject.SetActive(false);
+        }
+        public void Present(double dt,LayoutSession session=null,bool selected=false)
+        {
+            if(!Model.placed||Model.dragging)return;
+            if(tinted){foreach(var p in originals)p.Key.sharedMaterial=p.Value;tinted=false;}
+            Model.CanOccupy(Model.cursor,Model.axles);body.position=Model.cursor.Position.Render(RailVisual.RailTop);body.rotation=Quaternion.LookRotation(Model.cursor.Tangent.Render(0));highlight.SetActive(selected);
+            roll+=Model.speedMmPerSecond*dt/6.5*180/Math.PI;
+            for(int i=0;i<axles.Count&&i<Model.axles.Count;i++)
+            {
+                axles[i].gameObject.SetActive(true);axles[i].position=Model.axles[i].Position.Render(RailVisual.RailTop+0.0065);axles[i].rotation=Quaternion.LookRotation(Model.axles[i].Tangent.Render(0));
+            }
+            foreach(var w in wheels)w.localRotation=Quaternion.Euler((float)roll,0,90);
+            for(int e=0;e<2;e++)
+            {
+                couplers[e].gameObject.SetActive(true);int sign=CouplingSystem.Sign(e);
+                if(Model.Coupler(e,out var at))
+                {
+                    couplers[e].position=at.Position.Render(RailVisual.RailTop+0.014);couplers[e].rotation=Quaternion.LookRotation((at.Tangent*sign).Render(0));
+                    var link=session?.couplings.FirstOrDefault(c=>c.a==Model&&c.endA==e||c.b==Model&&c.endB==e);
+                    bool lifted=session!=null&&session.ramps.Any(r=>r.Covers(at))&&(link==null||!link.tension);hooks[e].localRotation=Quaternion.Euler(lifted?-35:0,0,0);
+                }
+                else
+                {
+                    couplers[e].position=(Model.cursor.Position+Model.cursor.Tangent*(sign*Model.CouplingSpanMm/2)).Render(RailVisual.RailTop+0.014);
+                    couplers[e].rotation=Quaternion.LookRotation((Model.cursor.Tangent*sign).Render(0));
+                }
+            }
+        }
+    }
+}

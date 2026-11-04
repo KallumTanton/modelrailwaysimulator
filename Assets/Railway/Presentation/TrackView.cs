@@ -56,6 +56,7 @@ namespace ModelRailway
             transform.position=Model.origin.Render(0);
             transform.rotation=Quaternion.Euler(0,(float)(Model.yawRadians*180/Math.PI),0);
         }
+        public void Rebind(TrackModel model){Model=model;RefreshPose();}
         public void Present(int mode, bool selected, bool valid=true, bool preview=false)
         {
             physical.SetActive(mode==0);

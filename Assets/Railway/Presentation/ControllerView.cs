@@ -5,7 +5,8 @@ namespace ModelRailway
     public sealed class ControllerView : MonoBehaviour
     {
         public ControllerModel Model { get; private set; }
-        Transform knob,lever; GameObject highlight; Renderer indicator;
+        Transform knob,lever; GameObject highlight,selection; Renderer indicator;
+        public void Rebind(ControllerModel model){Model=model;Present(false);}
         public void Build(ControllerModel model)
         {
             Model=model;
@@ -21,11 +22,13 @@ namespace ModelRailway
                 RailVisual.Shape("Active edge",highlight.transform,new Vector3(i*0.072f,0.002f,0),new Vector3(0.004f,0.004f,0.108f),Palette.Accent);
                 RailVisual.Shape("Active edge",highlight.transform,new Vector3(0,0.002f,i*0.052f),new Vector3(0.148f,0.004f,0.004f),Palette.Accent);
             }
+            selection=RailVisual.Shape("Selected controller",transform,new Vector3(0,0.001f,0),new Vector3(0.16f,0.001f,0.12f),Palette.Negative);
             Present(false);
         }
-        public void Present(bool active)
+        public void Present(bool active,bool selected=false)
         {
             transform.position=Model.position.Render(RailVisual.BoardTop);
+            selection.SetActive(selected);
             highlight.SetActive(active);knob.localRotation=Quaternion.Euler(0,(float)(-135+270*Model.throttle),0);
             lever.localRotation=Quaternion.Euler(0,0,-(int)Model.direction*30);
             indicator.sharedMaterial=RailVisual.Material(Model.fault?Palette.Fault:Model.Output!=0&&Model.feeder!=null?Palette.Green:Palette.Off);

@@ -1,0 +1,103 @@
+using System;
+using System.Linq;
+using UnityEngine;
+namespace ModelRailway
+{
+    public sealed partial class RailwaySimulator
+    {
+        TrackModel heldTrack;ControllerModel heldController;RollingStockModel heldStock;UncouplingRampModel heldRamp;
+        TrackView trackPreview;ControllerView controllerPreview;RollingStockView stockPreview;UncouplingRampView rampPreview;
+        bool existingHeld,valid,connecting,reverseStock;
+        public void BeginTrack(TrackDefinition definition)
+        {
+            PreparePlacement("Place track");heldTrack=new TrackModel(definition,default);trackPreview=View<TrackView>(definition.label);trackPreview.Build(heldTrack);
+            Message="Drag onto board. Q / R rotates. Both ends can snap on release.";
+        }
+        public void BeginController()
+        {
+            PreparePlacement("Place controller");heldController=new ControllerModel();controllerPreview=View<ControllerView>("Placing controller");controllerPreview.Build(heldController);
+            Message="Drag the controller onto the baseboard.";
+        }
+        public void BeginLocomotive()=>BeginStock("locomotive");
+        public void BeginWagon(string kind)=>BeginStock(kind);
+        void BeginStock(string kind)
+        {
+            PreparePlacement("Place rolling stock");heldStock=kind=="locomotive"?(RollingStockModel)new LocomotiveModel():new WagonModel(kind);
+            stockPreview=heldStock.Powered?(RollingStockView)View<LocomotiveView>(heldStock.Label):View<WagonView>(heldStock.Label);stockPreview.Build(heldStock);
+            Message="Drag onto rails. F reverses. Bring tension-lock ends together to couple.";
+        }
+        public void BeginRamp()
+        {
+            PreparePlacement("Place uncoupling ramp");heldRamp=new UncouplingRampModel();rampPreview=View<UncouplingRampView>("Placing ramp");rampPreview.Build(heldRamp);
+            Message="Drag a 40 mm uncoupling ramp onto straight track. Select it and press U to raise/lower.";
+        }
+        void PreparePlacement(string label)
+        {
+            CancelPlacement();BeginEdit(label);selected.Clear();primarySelection=null;deleteArmed=false;rotationRadians=0;grabOffset=default;reverseStock=false;existingHeld=false;valid=false;
+        }
+        public void UpdatePlacement(MmPoint point)
+        {
+            if(movement!=null)
+            {
+                movement.Apply(point-grabOffset,rotationRadians);movement.Snap(Layout);valid=movement.Fits(Layout);
+                foreach(var t in movement.tracks)trackViews[t.id].RefreshPose();
+            }
+            else if(heldTrack!=null)
+            {
+                heldTrack.origin=point;heldTrack.yawRadians=rotationRadians;Layout.SnapPose(heldTrack);valid=Layout.Fits(heldTrack);trackPreview.RefreshPose();
+            }
+            else if(heldController!=null)
+            {
+                heldController.position=point-grabOffset;valid=Math.Abs(heldController.position.x)+70<=Layout.widthMm/2&&Math.Abs(heldController.position.z)+50<=Layout.depthMm/2;
+                controllerPreview.Present(true);
+            }
+            else if(heldStock!=null)
+            {
+                valid=Layout.Nearest(point,out var at);at.forward=reverseStock?-1:1;
+                if(valid)valid=heldStock.CanOccupy(at)&&!CouplingSystem.Overlaps(Session,heldStock,at);
+                if(valid){heldStock.cursor=at;heldStock.placed=true;heldStock.dragging=false;stockPreview.Present(0,Session,true);heldStock.dragging=true;}
+                else stockPreview.Preview(point,false);
+            }
+            else if(heldRamp!=null)
+            {
+                valid=Layout.Nearest(point,out var at)&&heldRamp.Fits(at);
+                if(valid)valid=!Session.ramps.Any(r=>r!=heldRamp&&RailPath.Distance(r.cursor,at,(r.lengthMm+heldRamp.lengthMm)/2,out _));
+                if(valid){heldRamp.cursor=at;rampPreview.Present(true);}else rampPreview.Preview(point,false);
+            }
+        }
+        public void CommitPlacement()
+        {
+            if(!valid){Message="Invalid placement: keep track on the board, stock on clear rails, and ramps on straight track.";return;}
+            if(movement!=null){int count=movement.tracks.Count;movement.Connect(Layout);movement=null;Message="Moved "+count+" connected pieces together.";}
+            else if(heldTrack!=null){Layout.tracks.Add(heldTrack);Layout.ConnectTouching(heldTrack);selected.Add(heldTrack.id);primarySelection=heldTrack.id;Message="Track placed.";}
+            else if(heldController!=null)
+            {
+                if(!existingHeld)Session.controllers.Add(heldController);activeController=Session.controllers.IndexOf(heldController);selected.Add(heldController.id);Message="Controller placed. Connect a feeder from Power.";
+            }
+            else if(heldStock!=null)
+            {
+                heldStock.placed=true;heldStock.dragging=false;
+                if(!existingHeld){if(heldStock is LocomotiveModel loco)Session.locomotives.Add(loco);else Session.wagons.Add((WagonModel)heldStock);}
+                foreach(var other in Session.Stock.ToArray())for(int a=0;a<2;a++)for(int b=0;b<2;b++)CouplingSystem.TryCouple(Session,heldStock,a,other,b);
+                selected.Add(heldStock.id);Message="Rolling stock placed. Tension locks couple when compatible ends meet.";
+            }
+            else if(heldRamp!=null){if(!existingHeld)Session.ramps.Add(heldRamp);selected.Add(heldRamp.id);Message="Ramp placed. Stop slack couplers over a raised ramp to uncouple; U toggles.";}
+            ClearHeld();FinishEdit();
+        }
+        public void CancelPlacement()
+        {
+            string restore=editBefore;bool wasPlacing=HasPlacement;ClearHeld();pendingDrag=null;connecting=false;editBefore=null;editLabel=null;
+            if(wasPlacing&&restore!=null)Restore(restore);
+        }
+        void ClearHeld()
+        {
+            if(!existingHeld)
+            {
+                RemovePreview(trackPreview);RemovePreview(controllerPreview);RemovePreview(stockPreview);RemovePreview(rampPreview);
+            }
+            heldTrack=null;heldController=null;heldStock=null;heldRamp=null;trackPreview=null;controllerPreview=null;stockPreview=null;rampPreview=null;
+            movement=null;existingHeld=false;valid=false;grabOffset=default;rotationRadians=0;
+        }
+        static void RemovePreview(Component preview){if(!preview)return;preview.gameObject.SetActive(false);Destroy(preview.gameObject);}
+    }
+}

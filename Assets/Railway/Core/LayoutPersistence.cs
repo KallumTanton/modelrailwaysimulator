@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Runtime.Serialization.Json;
 using UnityEngine;
@@ -12,10 +13,14 @@ namespace ModelRailway
         public LayoutModel layout = new LayoutModel();
         public List<ControllerModel> controllers = new List<ControllerModel>();
         public List<LocomotiveModel> locomotives = new List<LocomotiveModel>();
+        public List<WagonModel> wagons = new List<WagonModel>();
+        public List<UncouplingRampModel> ramps = new List<UncouplingRampModel>();
+        public List<CouplerLink> couplings = new List<CouplerLink>();
+        public IEnumerable<RollingStockModel> Stock => locomotives.Cast<RollingStockModel>().Concat(wagons);
     }
     public static class LayoutPersistence
     {
-        const int Version = 1;
+        const int Version = 2;
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         static string N(double value)
         {
@@ -27,7 +32,7 @@ namespace ModelRailway
         public static string Serialize(LayoutSession session)
         {
             var b = new StringBuilder();
-            b.Append("{\"version\":1,\"units\":\"mm\",\"room\":\"garage\",\"widthMm\":").Append(N(session.layout.widthMm))
+            b.Append("{\"version\":2,\"units\":\"mm\",\"room\":\"garage\",\"widthMm\":").Append(N(session.layout.widthMm))
              .Append(",\"depthMm\":").Append(N(session.layout.depthMm)).Append(",\"boardThicknessMm\":12,\"legHeightMm\":1000,\"tracks\":[");
             bool comma = false;
             foreach (var t in session.layout.tracks)
@@ -59,7 +64,7 @@ namespace ModelRailway
                 if (!l.placed) continue;
                 if (comma) b.Append(','); comma = true;
                 b.Append("{\"id\":").Append(Q(l.id)).Append(",\"scaleId\":").Append(Q(l.scaleId)).Append(",\"track\":").Append(Q(l.cursor.track.id))
-                 .Append(",\"distanceMm\":").Append(N(l.cursor.distanceMm)).Append(",\"forward\":").Append(l.cursor.forward).Append(",\"bogies\":[");
+                 .Append(",\"distanceMm\":").Append(N(l.cursor.distanceMm)).Append(",\"forward\":").Append(l.cursor.forward).Append(",\"speedMmPerSecond\":").Append(N(l.speedMmPerSecond)).Append(",\"bogies\":[");
                 bool bc = false;
                 foreach (var bogie in l.bogies)
                 {
@@ -69,13 +74,50 @@ namespace ModelRailway
                 }
                 b.Append("]}");
             }
+            b.Append("],\"wagons\":["); comma=false;
+            foreach(var wagon in session.wagons)
+            {
+                if(!wagon.placed)continue;if(comma)b.Append(',');comma=true;
+                WriteStock(b,wagon);
+            }
+            b.Append("],\"ramps\":[");comma=false;
+            foreach(var ramp in session.ramps)
+            {
+                if(comma)b.Append(',');comma=true;
+                b.Append("{\"id\":").Append(Q(ramp.id)).Append(",\"track\":").Append(Q(ramp.cursor.track.id))
+                 .Append(",\"distanceMm\":").Append(N(ramp.cursor.distanceMm)).Append(",\"lengthMm\":").Append(N(ramp.lengthMm))
+                 .Append(",\"raised\":").Append(ramp.raised?"true":"false").Append('}');
+            }
+            b.Append("],\"couplings\":[");comma=false;
+            foreach(var link in session.couplings)
+            {
+                if(comma)b.Append(',');comma=true;
+                b.Append("{\"a\":").Append(Q(link.a.id)).Append(",\"endA\":").Append(link.endA)
+                 .Append(",\"b\":").Append(Q(link.b.id)).Append(",\"endB\":").Append(link.endB).Append(",\"tension\":").Append(link.tension?"true":"false").Append('}');
+            }
             return b.Append("]}").ToString();
         }
 
-        public class Document { public int version; public string units, room; public double widthMm, depthMm, boardThicknessMm, legHeightMm; public TrackRecord[] tracks; public ControllerRecord[] controllers; public LocoRecord[] locomotives; }
+        static void WriteStock(StringBuilder b,RollingStockModel stock)
+        {
+            b.Append("{\"id\":").Append(Q(stock.id)).Append(",\"kind\":").Append(Q(stock.Kind)).Append(",\"scaleId\":").Append(Q(stock.scaleId))
+             .Append(",\"track\":").Append(Q(stock.cursor.track.id)).Append(",\"distanceMm\":").Append(N(stock.cursor.distanceMm))
+             .Append(",\"forward\":").Append(stock.cursor.forward).Append(",\"speedMmPerSecond\":").Append(N(stock.speedMmPerSecond)).Append(",\"bogies\":[");bool comma=false;
+            foreach(var bogie in stock.bogies)
+            {
+                if(comma)b.Append(',');comma=true;
+                b.Append("{\"wheels\":").Append(bogie.wheels).Append(",\"offsetMm\":").Append(N(bogie.offsetMm))
+                 .Append(",\"axleSpacingMm\":").Append(N(bogie.axleSpacingMm)).Append('}');
+            }
+            b.Append("]}");
+        }
+
+        public class Document { public int version; public string units, room; public double widthMm, depthMm, boardThicknessMm, legHeightMm; public TrackRecord[] tracks; public ControllerRecord[] controllers; public LocoRecord[] locomotives, wagons; public RampRecord[] ramps; public CouplingRecord[] couplings; }
         public class TrackRecord { public string id, specId, scaleId, link0, link1; public double gaugeMm, straightMm, radiusMm, angleDegrees, xMm, zMm, yawRadians; public int end0, end1; }
         public class ControllerRecord { public string id, feeder; public double xMm, zMm, throttle; public int polarity, direction; }
-        public class LocoRecord { public string id, scaleId, track; public double distanceMm; public int forward; public BogieRecord[] bogies; }
+        public class LocoRecord { public string id, kind, scaleId, track; public double distanceMm,speedMmPerSecond; public int forward; public BogieRecord[] bogies; }
+        public class RampRecord { public string id, track; public double distanceMm, lengthMm; public bool raised; }
+        public class CouplingRecord { public string a,b; public int endA,endB; public bool tension; }
         public class BogieRecord { public int wheels; public double offsetMm, axleSpacingMm; }
         static void Require(bool condition, string message) { if (!condition) throw new InvalidDataException(message); }
         static bool Finite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);
@@ -83,7 +125,7 @@ namespace ModelRailway
         {
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
             var d = (Document)new DataContractJsonSerializer(typeof(Document)).ReadObject(stream);
-            Require(d != null && d.version == Version && d.units == "mm" && d.room == "garage", "Unsupported layout format, units or room.");
+            Require(d != null && (d.version == 1 || d.version == Version) && d.units == "mm" && d.room == "garage", "Unsupported layout format, units or room.");
             Require(Finite(d.widthMm) && Finite(d.depthMm) && d.widthMm >= 300 && d.widthMm <= 4500 && d.depthMm >= 300 && d.depthMm <= 5500, "Board dimensions exceed garage.");
             Require(d.boardThicknessMm == 12 && d.legHeightMm == 1000, "Unsupported board construction.");
             Require(d.tracks != null && d.tracks.Length <= 5000, "Invalid track collection.");
@@ -130,11 +172,38 @@ namespace ModelRailway
             foreach (var r in d.locomotives ?? Array.Empty<LocoRecord>())
             {
                 Require(map.ContainsKey(r.track) && Finite(r.distanceMm) && r.distanceMm >= 0 && r.distanceMm <= map[r.track].spec.LengthMm && Math.Abs(r.forward) == 1, "Invalid locomotive cursor.");
-                var loco = new LocomotiveModel { id = r.id, scaleId = r.scaleId, placed = true, cursor = new TrackCursor(map[r.track], r.distanceMm, r.forward) };
+                Require(Finite(r.speedMmPerSecond),"Invalid locomotive speed.");
+                var loco = new LocomotiveModel { id = r.id, scaleId = r.scaleId, placed = true, speedMmPerSecond=r.speedMmPerSecond, cursor = new TrackCursor(map[r.track], r.distanceMm, r.forward) };
                 Require(r.bogies != null && r.bogies.Length > 0 && r.bogies.Length <= 16, "Invalid bogie collection.");
                 loco.bogies.Clear();
                 foreach (var b in r.bogies) { Require(Finite(b.offsetMm) && Finite(b.axleSpacingMm), "Invalid bogie dimensions."); loco.bogies.Add(new BogieDefinition(b.wheels, b.offsetMm, b.axleSpacingMm)); }
                 Require(loco.CanOccupy(loco.cursor, loco.axles), "Locomotive wheelsets do not fit on connected rails."); session.locomotives.Add(loco);
+            }
+            foreach(var r in d.wagons ?? Array.Empty<LocoRecord>())
+            {
+                Require(r.kind=="open-wagon"||r.kind=="goods-van","Unknown wagon definition.");
+                Require(map.ContainsKey(r.track)&&Finite(r.distanceMm)&&r.distanceMm>=0&&r.distanceMm<=map[r.track].spec.LengthMm&&Math.Abs(r.forward)==1,"Invalid wagon cursor.");
+                Require(Finite(r.speedMmPerSecond),"Invalid wagon speed.");
+                var wagon=new WagonModel(r.kind){id=r.id,scaleId=r.scaleId,placed=true,speedMmPerSecond=r.speedMmPerSecond,cursor=new TrackCursor(map[r.track],r.distanceMm,r.forward)};
+                Require(r.bogies!=null&&r.bogies.Length>0&&r.bogies.Length<=16,"Invalid wagon bogies.");wagon.bogies.Clear();
+                foreach(var bogie in r.bogies){Require(Finite(bogie.offsetMm)&&Finite(bogie.axleSpacingMm),"Invalid bogie measurements.");wagon.bogies.Add(new BogieDefinition(bogie.wheels,bogie.offsetMm,bogie.axleSpacingMm));}
+                Require(wagon.CanOccupy(wagon.cursor,wagon.axles),"Wagon wheelsets do not fit on rails.");session.wagons.Add(wagon);
+            }
+            var ids=new HashSet<string>(map.Keys);
+            foreach(var id in session.controllers.Select(c=>c.id).Concat(session.Stock.Select(s=>s.id)))Require(!string.IsNullOrEmpty(id)&&ids.Add(id),"Duplicate or empty object identity.");
+            foreach(var r in d.ramps??Array.Empty<RampRecord>())
+            {
+                Require(!string.IsNullOrEmpty(r.id)&&ids.Add(r.id)&&map.ContainsKey(r.track)&&Finite(r.distanceMm)&&Finite(r.lengthMm)&&r.lengthMm>=10&&r.lengthMm<=200,"Invalid uncoupling ramp.");
+                var ramp=new UncouplingRampModel{id=r.id,cursor=new TrackCursor(map[r.track],r.distanceMm,1),lengthMm=r.lengthMm,raised=r.raised};
+                Require(ramp.Fits(ramp.cursor),"Uncoupling ramp requires a sufficiently long straight.");session.ramps.Add(ramp);
+            }
+            var stockMap=session.Stock.ToDictionary(s=>s.id);
+            foreach(var r in d.couplings??Array.Empty<CouplingRecord>())
+            {
+                Require(stockMap.ContainsKey(r.a)&&stockMap.ContainsKey(r.b)&&r.a!=r.b&&(r.endA==0||r.endA==1)&&(r.endB==0||r.endB==1),"Invalid coupling reference.");
+                var a=stockMap[r.a];var b=stockMap[r.b];
+                Require(CouplingSystem.Free(session,a,r.endA)&&CouplingSystem.Free(session,b,r.endB)&&CouplingSystem.Touching(a,r.endA,b,r.endB)&&!CouplingSystem.Component(a,session.couplings).Contains(b),"Invalid or cyclic tension-lock coupling.");
+                session.couplings.Add(new CouplerLink(a,r.endA,b,r.endB){tension=r.tension});
             }
             return session;
         }

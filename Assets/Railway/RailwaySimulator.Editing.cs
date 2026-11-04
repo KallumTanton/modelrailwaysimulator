@@ -1,0 +1,157 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.EventSystems;
+namespace ModelRailway
+{
+    public sealed partial class RailwaySimulator
+    {
+        string primarySelection,editBefore,editLabel,controlBefore;
+        bool deleteArmed,dialEditing;
+        object pendingDrag;Vector2 pointerStart;MmPoint pointerBoardStart;
+        TrackMovement movement;MmPoint grabOffset;double rotationRadians,initialYaw;
+        public void SelectObject(object model,bool additive=false)
+        {
+            string id=Id(model);if(id==null)return;
+            bool changed=false;
+            if(additive){if(!selected.Add(id))selected.Remove(id);changed=true;}
+            else if(!selected.Contains(id)){selected.Clear();selected.Add(id);changed=true;}
+            primarySelection=id;if(changed)deleteArmed=false;hud?.ShowPose();
+        }
+        static string Id(object model)=>model is TrackModel t?t.id:model is ControllerModel c?c.id:model is RollingStockModel s?s.id:model is UncouplingRampModel r?r.id:null;
+        void Pick(bool additive)
+        {
+            EventSystem.current?.SetSelectedGameObject(null);
+            var ray=viewCamera.ScreenPointToRay(UnityEngine.InputSystem.Mouse.current.position.ReadValue());
+            var hits=Physics.RaycastAll(ray,50).OrderBy(h=>h.distance);
+            object model=null;
+            foreach(var hit in hits)
+            {
+                var track=hit.collider.GetComponentInParent<TrackView>();
+                var controller=hit.collider.GetComponentInParent<ControllerView>();
+                var stock=hit.collider.GetComponentInParent<RollingStockView>();
+                var ramp=hit.collider.GetComponentInParent<UncouplingRampView>();
+                model=(object)track?.Model??(object)controller?.Model??(object)stock?.Model??ramp?.Model;
+                if(model!=null)break;
+            }
+            if(connecting&&model is TrackModel feeder)
+            {
+                if(ActiveController!=null)ChangeController("Connect feeder",c=>c.feeder=feeder);
+                connecting=false;Message="Feeder connected.";return;
+            }
+            if(model==null){if(!additive){selected.Clear();primarySelection=null;deleteArmed=false;hud.ShowPose();}return;}
+            SelectObject(model,additive);
+            if(model is ControllerModel c)activeController=Session.controllers.IndexOf(c);
+            if(!selected.Contains(Id(model)))return;
+            pendingDrag=model;pointerStart=UnityEngine.InputSystem.Mouse.current.position.ReadValue();PointerBoard(out pointerBoardStart);
+            Message=selected.Count+" selected. Drag to move; Delete detaches connected track, then deletes. Ctrl-click adds/removes.";
+        }
+        void StartObjectDrag()
+        {
+            var model=pendingDrag;pendingDrag=null;if(model==null)return;
+            BeginEdit("Move "+(model is TrackModel?"track circuit":"object"));existingHeld=true;
+            if(model is TrackModel track)
+            {
+                movement=new TrackMovement(Layout,SelectedTracks,track);grabOffset=pointerBoardStart-track.origin;initialYaw=track.yawRadians;rotationRadians=0;
+                Message="Moving "+movement.tracks.Count+" connected track pieces. Q / R rotates the whole circuit.";
+            }
+            else if(model is ControllerModel c){heldController=c;grabOffset=pointerBoardStart-c.position;controllerPreview=controllerViews[c.id];}
+            else if(model is RollingStockModel s)
+            {
+                heldStock=s;Session.couplings.RemoveAll(link=>link.a==s||link.b==s);s.dragging=true;s.speedMmPerSecond=0;stockPreview=stockViews[s.id];reverseStock=s.cursor.forward<0;
+            }
+            else if(model is UncouplingRampModel ramp){heldRamp=ramp;rampPreview=rampViews[ramp.id];}
+        }
+        public void BeginMoveSelection(TrackModel anchor)
+        {
+            CancelPlacement();if(anchor==null)return;if(!selected.Contains(anchor.id))SelectObject(anchor);
+            BeginEdit("Move track circuit");movement=new TrackMovement(Layout,SelectedTracks,anchor);initialYaw=anchor.yawRadians;rotationRadians=0;grabOffset=default;existingHeld=true;
+        }
+        void BeginEdit(string label){EndControlEdit();editBefore=LayoutPersistence.Serialize(Session);editLabel=label;}
+        void FinishEdit()
+        {
+            if(editBefore!=null)History.Record(editLabel,editBefore,LayoutPersistence.Serialize(Session));
+            editBefore=null;editLabel=null;deleteArmed=false;SyncViews();
+        }
+        public void ChangeController(string label,Action<ControllerModel> change)
+        {
+            EndControlEdit();if(ActiveController==null)return;
+            string before=LayoutPersistence.Serialize(Session);change(ActiveController);History.Record(label,before,LayoutPersistence.Serialize(Session));
+        }
+        public void SetDirection(TravelDirection direction)=>ChangeController("Controller direction",c=>c.direction=direction);
+        public void BeginControlEdit(){if(controlBefore==null&&ActiveController!=null)controlBefore=LayoutPersistence.Serialize(Session);}
+        public void BeginDialEdit(){dialEditing=true;BeginControlEdit();}
+        public void SetThrottle(double value){BeginControlEdit();if(ActiveController!=null)ActiveController.throttle=Math.Clamp(value,0,1);}
+        public void EndDialEdit(){dialEditing=false;EndControlEdit();}
+        public void EndControlEdit()
+        {
+            if(controlBefore!=null){History.Record("Controller throttle",controlBefore,LayoutPersistence.Serialize(Session));controlBefore=null;}
+        }
+        public void SetHistoryCapacity(int count){historyCapacity=Math.Clamp(count,1,1000);History.Capacity=historyCapacity;History.Trim();Message="Undo history limit: "+historyCapacity+" edits.";}
+        public void Undo()
+        {
+            CancelPlacement();EndControlEdit();string label=History.UndoLabel;string snapshot=History.Undo();
+            if(snapshot==null){Message="Nothing to undo.";return;}Restore(snapshot);deleteArmed=false;Message="Undo: "+label;
+        }
+        public void Redo()
+        {
+            CancelPlacement();EndControlEdit();string label=History.RedoLabel;string snapshot=History.Redo();
+            if(snapshot==null){Message="Nothing to redo.";return;}Restore(snapshot);deleteArmed=false;Message="Redo: "+label;
+        }
+        void Restore(string snapshot)
+        {
+            double w=Layout.widthMm,d=Layout.depthMm;Session=LayoutPersistence.Deserialize(snapshot);
+            if(w!=Layout.widthMm||d!=Layout.depthMm)RebuildBoard();SyncViews();
+        }
+        public void DeleteSelected()
+        {
+            pendingDrag=null;
+            if(HasPlacement)
+            {
+                bool wasExisting=existingHeld;CancelPlacement();if(!wasExisting){Message="Held catalogue object deleted.";return;}
+            }
+            if(selected.Count==0){Message="Select an object or hold a catalogue item to delete it.";return;}
+            EndControlEdit();string before=LayoutPersistence.Serialize(Session);var tracks=new HashSet<TrackModel>(SelectedTracks);
+            if(!deleteArmed&&tracks.Any(t=>t.links.Any(l=>l.HasValue)))
+            {
+                int joins=TrackMovement.Detach(Layout,tracks);
+                if(Session.Stock.Any(s=>s.placed&&!s.CanOccupy(s.cursor)))
+                {Restore(before);Message="A wheelset straddles this join. Move rolling stock clear before detaching.";return;}
+                Session.couplings.RemoveAll(c=>!CouplingSystem.Touching(c.a,c.endA,c.b,c.endB));
+                History.Record("Disconnect selected track",before,LayoutPersistence.Serialize(Session));deleteArmed=true;
+                Message="Detached "+joins+" boundary join(s). Selected pieces remain together. Press Delete again to remove.";return;
+            }
+            foreach(var t in tracks)Layout.Disconnect(t);
+            Layout.tracks.RemoveAll(t=>tracks.Contains(t));
+            foreach(var controller in Session.controllers)if(controller.feeder!=null&&tracks.Contains(controller.feeder))controller.feeder=null;
+            Session.controllers.RemoveAll(c=>selected.Contains(c.id));
+            Session.ramps.RemoveAll(r=>selected.Contains(r.id)||tracks.Contains(r.cursor.track));
+            foreach(var s in Session.Stock.ToArray())if(selected.Contains(s.id)||tracks.Contains(s.cursor.track)||!s.CanOccupy(s.cursor))CouplingSystem.RemoveStock(Session,s);
+            History.Record("Delete selected objects",before,LayoutPersistence.Serialize(Session));selected.Clear();primarySelection=null;deleteArmed=false;SyncViews();Message="Selected objects deleted. Ctrl+Z undoes.";
+        }
+        public void ApplyPose(double xMm,double zMm,double yawDegrees)
+        {
+            var anchor=SelectedTrack;if(anchor==null||HasPlacement)return;
+            if(!double.IsFinite(xMm)||!double.IsFinite(zMm)||!double.IsFinite(yawDegrees)){Message="Enter finite measurements.";return;}
+            BeginEdit("Set exact circuit pose");var move=new TrackMovement(Layout,SelectedTracks,anchor);
+            move.Apply(new MmPoint(xMm,zMm),yawDegrees*Math.PI/180-anchor.yawRadians);
+            if(!move.Fits(Layout)){move.Restore();editBefore=null;Message="Circuit would extend beyond the board.";return;}
+            move.Connect(Layout);FinishEdit();Message="Applied double-precision pose to the entire connected circuit.";
+        }
+        public void ToggleSelectedRamps()
+        {
+            var ramps=Session.ramps.Where(r=>selected.Contains(r.id)).ToArray();if(ramps.Length==0){Message="Select an uncoupling ramp first.";return;}
+            BeginEdit("Toggle uncoupling ramp");foreach(var ramp in ramps)ramp.raised=!ramp.raised;FinishEdit();Message="Ramp state changed. Raised ramps lift slack tension-lock hooks.";
+        }
+        public void ConnectFeeder(){CancelPlacement();if(ActiveController==null){Message="Place a controller first.";return;}connecting=true;Message="Click a track to attach the active controller's feeder.";}
+        public void RemoveController()
+        {
+            CancelPlacement();if(ActiveController==null)return;BeginEdit("Remove controller");Session.controllers.Remove(ActiveController);activeController=0;FinishEdit();Message="Controller removed.";
+        }
+        public void RemoveLocomotives()
+        {
+            CancelPlacement();BeginEdit("Return rolling stock");Session.locomotives.Clear();Session.wagons.Clear();Session.couplings.Clear();FinishEdit();Message="Rolling stock returned to catalogue.";
+        }
+    }
+}
