@@ -67,6 +67,11 @@ namespace ModelRailway
             if(!viewCamera)return;
             double dt=Time.deltaTime;ElapsedSimulation+=dt;TickCount++;History.Capacity=Math.Max(1,historyCapacity);History.Trim();
             var mouse=Mouse.current;var keyboard=Keyboard.current;
+            if(hud.ModalOpen)
+            {
+                if(keyboard!=null&&keyboard[Key.Escape].wasPressedThisFrame)hud.CloseTemplates();
+                electrical.Solve(Layout,Session.controllers,Session.locomotives);Present(0);hud.Refresh();return;
+            }
             if(mouse!=null&&keyboard!=null)
             {
                 bool ui=EventSystem.current!=null&&EventSystem.current.IsPointerOverGameObject();
@@ -93,7 +98,7 @@ namespace ModelRailway
                         else if(!dialEditing)EndControlEdit();
                         if(keyboard[keys.abstractView].wasPressedThisFrame)SetView(ViewMode==0?previousAbstract:0);
                         if(keyboard[keys.abstractLayer].wasPressedThisFrame)SetView(ViewMode==1?2:1);
-                        if(keyboard[keys.toggleRamp].wasPressedThisFrame)ToggleSelectedRamps();
+                        if(keyboard[keys.toggleRamp].wasPressedThisFrame)ToggleSelectedSwitches();
                         if(keyboard[keys.topView].wasPressedThisFrame)cameraPitch=cameraPitch>85?57:89.8f;
                         if(keyboard[keys.resetView].wasPressedThisFrame){cameraTarget=new Vector3(0,0.95f,0);cameraYaw=0;cameraPitch=57;cameraDistance=2.8f;}
                         double degrees=(keyboard[keys.rotateRight].wasPressedThisFrame?22.5:0)-(keyboard[keys.rotateLeft].wasPressedThisFrame?22.5:0);

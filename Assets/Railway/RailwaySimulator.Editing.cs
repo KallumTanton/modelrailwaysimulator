@@ -102,7 +102,7 @@ namespace ModelRailway
         void Restore(string snapshot)
         {
             double w=Layout.widthMm,d=Layout.depthMm;Session=LayoutPersistence.Deserialize(snapshot);
-            if(w!=Layout.widthMm||d!=Layout.depthMm)RebuildBoard();SyncViews();
+            if(w!=Layout.widthMm||d!=Layout.depthMm)RebuildBoard();SyncViews();hud.ShowBoardDimensions();
         }
         public void DeleteSelected()
         {
@@ -139,10 +139,15 @@ namespace ModelRailway
             if(!move.Fits(Layout)){move.Restore();editBefore=null;Message="Circuit would extend beyond the board.";return;}
             move.Connect(Layout);FinishEdit();Message="Applied double-precision pose to the entire connected circuit.";
         }
-        public void ToggleSelectedRamps()
+        public void ToggleSelectedRamps()=>ToggleSelectedSwitches();
+        public void ToggleSelectedSwitches()
         {
-            var ramps=Session.ramps.Where(r=>selected.Contains(r.id)).ToArray();if(ramps.Length==0){Message="Select an uncoupling ramp first.";return;}
-            BeginEdit("Toggle uncoupling ramp");foreach(var ramp in ramps)ramp.raised=!ramp.raised;FinishEdit();Message="Ramp state changed. Raised ramps lift slack tension-lock hooks.";
+            if(HasPlacement){Message="Finish placement before switching a point or ramp.";return;}
+            var ramps=Session.ramps.Where(r=>selected.Contains(r.id)).ToArray();var points=SelectedTracks.Where(t=>t.spec.IsPoint).ToArray();
+            if(ramps.Length==0&&points.Length==0){Message="Select a laid point or uncoupling ramp, then press U.";return;}
+            if(points.Any(p=>TurnoutOperations.Occupied(p,Session.Stock))){Message="Point is occupied. Clear the complete vehicle and couplings before switching.";return;}
+            BeginEdit("Switch points / ramps");foreach(var point in points)point.selectedRoute=1-point.selectedRoute;foreach(var ramp in ramps)ramp.raised=!ramp.raised;FinishEdit();
+            Message=points.Length==1&&ramps.Length==0?points[0].spec.label+": "+(points[0].selectedRoute==0?"through route":"branch route")+" selected.":"Switched "+points.Length+" point(s) and "+ramps.Length+" ramp(s).";
         }
         public void ConnectFeeder(){CancelPlacement();if(ActiveController==null){Message="Place a controller first.";return;}connecting=true;Message="Click a track to attach the active controller's feeder.";}
         public void RemoveController()

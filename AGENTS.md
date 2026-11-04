@@ -17,24 +17,32 @@ Core owns geometry, topology, electrical state, constrained wheelsets and persis
 Keep each MonoBehaviour in its own identically named file.
 Two-rail analogue DC is the first IElectricalSystem. Opposite-polarity supplies fault and de-energize the connected component. Off disconnects the supply.
 Endpoint links are reciprocal and orientation-aware; final placement checks both ends to close loops.
+Turnouts have three physical endpoints (0 toe, 1 through heel, 2 branch heel) and two route-specific analytic paths. Iterate links.Length, never assume two physical ports. Snap all endpoints independently; switching must not change the stored physical pose or links.
+TrackCursor.route identifies the traversed path; route length, direction, pickup voltage and distances must use that path. Closed heels block traversal. Physical circuit movement includes both branches, regardless of selected route.
+Points use analogue insulated frogs with switched route buses. Motor power comes from available axle pickups. Lock point changes while any stock footprint or coupler overhang occupies it, including at an inactive heel. U switches selected points and ramps as one history transaction.
+Conduction rendering must follow the selected turnout path. A back-fed inactive heel may retain voltage, but cannot animate through the switch; show only its terminal voltage, with its route body grey. Keep active rails above inactive rails at the shared toe. Run ConductionViewVerification for both switch positions, all current profiles and loop/separate-feeder back-feeds.
+Current catalogue follows Hornby OO planning dimensions: small turnouts have a 168 mm through route and R438/22.5-degree branch, identical to a single second-radius curve. Large turnouts have a 245 mm through route and R852/11.25-degree arc followed by a tangent extension. Branch and through heels need not share a longitudinal coordinate. See docs/track-catalogue.md and docs/turnouts.md. Preserve older fitted profiles for loading only; never silently reinterpret saved geometry.
 All axle contacts stay on analytic track curves. Stop at unconnected ends; do not derail.
 Only two- and four-wheel bogies are supported. Geometry defines axle offsets.
 RollingStockModel is the shared model; LayoutSession.Stock includes locomotives and wagons. Never advance a coupled loco independently in the live simulation: CouplingSystem constrains the complete consist and every axle before committing movement.
 Tension locks retain load under pulling. Raised ramps lift slack hooks; temporary buffer contacts still transmit compression. Coupler and ramp positions use double analytic route distances, including reversed vehicles.
 TrackMovement operates on unions of complete connected components. Preserve internal links when detaching a selection. Click selects; a drag threshold begins movement. Delete detaches connected selections before deleting them.
 Record completed user edits with LayoutHistory, using the round-trip layout serializer. Cancelled gestures restore the original snapshot, new branches clear redo, and each drag/throttle gesture consumes one slot. Default history capacity is 10, configurable.
-Use generic catalogue names. PECO dimensions are research provenance, not in-game branding.
+Templates are built in Core/LayoutTemplates.cs using authored double geometry. Room > Templates lists all shared definitions. Loading is one undo transaction including any board enlargement; controllers start Off. The modal blocks background controls and pauses train motion. Keep all three turnout ports connected in siding templates and stock clear of points at startup.
+Use only generic catalogue names, identifiers and comments in code. Manufacturer names, product names/codes and counterpart mappings belong exclusively in documentation. Future geometry profiles must have separate stable generic identities and explicit persistence metadata.
 Use Unity Input System and uGUI/TMP. Avoid new packages unless needed.
 
 ## Visual scope
 
 Primitive workshop geometry with warm hardwood, sage locomotive, charcoal panels, cream text and amber active controls. Daylight through the garage window; readable cutaway room.
-Do not add switches, digital systems, derailment, services, monetization or generated art without a request.
+Do not add digital systems, derailment, services, monetization or generated art without a request. Turnouts are authorized; preserve generic catalogue labels and Straight/Curve/Point filtering.
 
 ## Verification
 
 Compile via Unity CLI; run the core verification method and Play mode smoke checks. Confirm frames advance, zero console errors, inspect a capture.
 Test exact loop closure, both-end snapping, reversed connections, multi-controller conflicts, open-end stopping, 2/4-wheel bogies, independent circuits, and bit-exact layout save/load.
 Run RailwayFeatureVerification for circuit movement, detached boundary links, undo/redo capacity and branching, reversed wagon coupling, whole-consist stops, ramp slack/tension, buffer pushing and new/legacy persistence. Live-check the demo fits the board and forms a closed circuit.
+Run TurnoutVerification for all four current point profiles, every source/target snap port, three-port closure, active/trailing routes, DC isolation/back-feeds, frog pickup, occupancy protection, whole consists, route/port persistence, history and exact curve/straight substitutions. Keep version 1/2/3 layouts loadable and preserve all six older turnout footprints when re-saving as version 4.
 Generated Library/Temp/Logs/Artifacts must remain ignored.
+Run TemplateVerification for minimum board bounds, reciprocal joins, main-loop closure in both directions, initial stock clearance, selected siding access and DC, full-lap coupled running, exact persistence and undo. Live-check modal opening/closing, paused stock, blocked keyboard/background UI and replacement/board undo/redo.
 

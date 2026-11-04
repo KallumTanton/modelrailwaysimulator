@@ -29,33 +29,36 @@ namespace ModelRailway
             catch(Exception e){Message="Load failed: "+e.Message;}
         }
         public void ExportCsv(){try{LayoutPersistence.SaveAtomic(CsvPath,LayoutPersistence.ConstructionCsv(Layout));Message="Exported: "+CsvPath;}catch(Exception e){Message="Export failed: "+e.Message;}}
-        bool CanBuildDemo(double minimumWidth,double minimumDepth)
+        public void PrepareForModal()
         {
-            CancelPlacement();if(Layout.tracks.Count>0||Session.controllers.Count>0){Message="Demo requires an empty board. Existing work is preserved.";return false;}
-            if(Layout.widthMm<minimumWidth||Layout.depthMm<minimumDepth){Message=$"Use a board at least {minimumWidth} × {minimumDepth} mm.";return false;}return true;
+            CancelPlacement();EndControlEdit();pendingDrag=null;connecting=false;
         }
-        public void CreateDemo()
+        public bool CreateTemplate(string id,bool replaceExisting=true)
         {
-            if(!CanBuildDemo(1000,1100))return;BeginEdit("Build starter circle");var spec=RailwayCatalogue.Track("r2-45");
-            for(int i=0;i<8;i++){var t=new TrackModel(spec,new MmPoint(-438,0)+spec.Point(spec.LengthMm*i),i*Math.PI/4);Layout.tracks.Add(t);Layout.ConnectTouching(t);}
-            Session.controllers.Add(new ControllerModel{position=new MmPoint(0,-Layout.depthMm/2+80),feeder=Layout.tracks[0]});
-            Session.locomotives.Add(new LocomotiveModel{placed=true,cursor=new TrackCursor(Layout.tracks[0],100,1)});FinishEdit();hud.ShowTab("Power");Message="Starter circle ready. D / A / Space controls direction; ↑ / ↓ changes throttle.";
-        }
-        public void CreateShuntingDemo()
-        {
-            if(!CanBuildDemo(1700,1100))return;BeginEdit("Build shunting demo");MmPoint origin=new MmPoint(-335,438);double yaw=Math.PI/2;
-            foreach(string id in new[]{"s335","s335","r2-45","r2-45","r2-45","r2-45","s335","s335","r2-45","r2-45","r2-45","r2-45"})
+            var template=LayoutTemplates.Find(id);
+            if(template==null){Message="Unknown layout template.";return false;}
+            PrepareForModal();
+            if(!replaceExisting&&(Layout.tracks.Count>0||Session.controllers.Count>0||Session.Stock.Any()||Session.ramps.Count>0))
+            {Message="Demo requires an empty board. Open Room > Templates to replace the layout with undo.";return false;}
+            try
             {
-                var spec=RailwayCatalogue.Track(id);var track=new TrackModel(spec,origin,yaw);Layout.tracks.Add(track);Layout.ConnectTouching(track);
-                origin=track.Point(spec.LengthMm);yaw+=spec.angleDegrees*Math.PI/180;
+                double width=Math.Max(Layout.widthMm,template.minimumWidthMm),depth=Math.Max(Layout.depthMm,template.minimumDepthMm);
+                var created=LayoutTemplates.Build(id,width,depth);
+                BeginEdit("Load template: "+template.label);
+                bool resize=width!=Layout.widthMm||depth!=Layout.depthMm;
+                Session=created;selected.Clear();primarySelection=null;activeController=0;
+                var point=Layout.tracks.FirstOrDefault(t=>t.spec.IsPoint);
+                if(point!=null){selected.Add(point.id);primarySelection=point.id;}
+                if(resize)RebuildBoard();FinishEdit();hud.ShowBoardDimensions();
+                hud.ShowTab(point!=null?"Track":id=="shunting-oval"?"Stock":"Power");
+                if(point!=null)hud.SetCatalogueFilter("Point");
+                Message=template.label+" ready. "+(point!=null?"Select a point + U to switch; clear stock first. ":"")+"D / A / Space controls direction; arrows adjust throttle. Ctrl+Z restores the previous layout.";
+                return true;
             }
-            var rail=Layout.tracks[0];var loco=new LocomotiveModel{placed=true,cursor=new TrackCursor(rail,230,1)};
-            var open=new WagonModel("open-wagon"){placed=true,cursor=new TrackCursor(rail,135,1)};var van=new WagonModel("goods-van"){placed=true,cursor=new TrackCursor(rail,40,1)};
-            Session.locomotives.Add(loco);Session.wagons.Add(open);Session.wagons.Add(van);
-            CouplingSystem.TryCouple(Session,loco,0,open,1);CouplingSystem.TryCouple(Session,open,0,van,1);
-            Session.ramps.Add(new UncouplingRampModel{cursor=new TrackCursor(rail,180,1),raised=false});
-            Session.controllers.Add(new ControllerModel{position=new MmPoint(650,-Layout.depthMm/2+80),feeder=rail});
-            FinishEdit();hud.ShowTab("Stock");Message="Shunting demo ready. Select ramp + U while stopped to release the loco; D pulls away, A pushes back.";
+            catch(Exception e){Message="Template could not be loaded: "+e.Message;return false;}
         }
+        public void CreateDemo()=>CreateTemplate("starter-circle",false);
+        public void CreateTurnoutDemo()=>CreateTemplate("turnout-junction",false);
+        public void CreateShuntingDemo()=>CreateTemplate("shunting-oval",false);
     }
 }

@@ -13,48 +13,69 @@ namespace ModelRailway
         public TravelDirection direction;
         public double throttle;
         public bool fault;
+        public double voltageVolts,currentAmps;
         public double Output => (int)direction * Math.Max(0, Math.Min(1, throttle));
     }
     // Ideal two-rail DC bus: voltage propagates through physical rail joiners.
     // Current is a documented simplified motor-load estimate, not a resistive circuit simulation.
     public sealed class AnalogueDcSystem : IElectricalSystem
     {
-        public void Solve(LayoutModel layout, IReadOnlyList<ControllerModel> controllers, IReadOnlyList<LocomotiveModel> locos)
+        static IEnumerable<int> Ports(TrackModel track,int route)
         {
-            foreach (var t in layout.tracks) { t.drive = 0; t.fault = false; t.loaded = false; }
-            foreach (var c in controllers) c.fault = false;
-            var visited = new HashSet<TrackModel>();
-            foreach (var seed in layout.tracks)
+            if(!track.spec.IsPoint||track.selectedRoute==route)yield return 0;
+            yield return track.spec.RouteEnd(route);
+        }
+        static (TrackModel track,int route) AtEnd(TrackModel track,int end)=>(track,end==0?track.selectedRoute:end==2?1:0);
+        public void Solve(LayoutModel layout,IReadOnlyList<ControllerModel> controllers,IReadOnlyList<LocomotiveModel> locos)
+        {
+            foreach(var t in layout.tracks){t.drive=0;t.branchDrive=0;t.fault=t.branchFault=t.loaded=t.branchLoaded=false;}
+            foreach(var c in controllers){c.fault=false;c.currentAmps=c.voltageVolts=0;}
+            var visited=new HashSet<(TrackModel track,int route)>();
+            foreach(var track in layout.tracks)for(int route=0;route<track.spec.RouteCount;route++)
             {
-                if (visited.Contains(seed)) continue;
-                var orientation = new Dictionary<TrackModel, int> { [seed] = 1 };
-                var queue = new Queue<TrackModel>(); queue.Enqueue(seed); bool fault = false;
-                while (queue.Count > 0)
+                var seed=(track,route);if(visited.Contains(seed))continue;
+                var orientation=new Dictionary<(TrackModel track,int route),int>{{seed,1}};
+                var queue=new Queue<(TrackModel track,int route)>();queue.Enqueue(seed);bool fault=false;
+                while(queue.Count>0)
                 {
-                    var t = queue.Dequeue(); visited.Add(t);
-                    for (int e = 0; e < 2; e++)
+                    var node=queue.Dequeue();visited.Add(node);
+                    foreach(int end in Ports(node.track,node.route))
                     {
-                        if (!t.links[e].HasValue) continue;
-                        var next = t.links[e].Value;
-                        int expected = orientation[t] * (e == next.end ? -1 : 1);
-                        if (orientation.TryGetValue(next.track, out int actual)) { if (actual != expected) fault = true; }
-                        else { orientation[next.track] = expected; queue.Enqueue(next.track); }
+                        var link=node.track.links[end];if(!link.HasValue)continue;
+                        var other=link.Value;var next=AtEnd(other.track,other.end);
+                        int expected=orientation[node]*((end==0)==(other.end==0)?-1:1);
+                        if(orientation.TryGetValue(next,out int actual)){if(actual!=expected)fault=true;}
+                        else{orientation[next]=expected;queue.Enqueue(next);}
                     }
                 }
-                var supplies = new List<ControllerModel>(); double voltage = 0; bool hasVoltage = false;
-                foreach (var c in controllers)
+                var supplies=new List<ControllerModel>();double voltage=0;bool hasVoltage=false;int activeSupplies=0;
+                foreach(var c in controllers)
                 {
-                    if (c.feeder == null || !orientation.ContainsKey(c.feeder)) continue;
-                    supplies.Add(c);
-                    if (c.direction == TravelDirection.Off) continue; // centre-off is disconnected
-                    double v = c.Output * c.feederPolarity * orientation[c.feeder];
-                    if (hasVoltage && Math.Abs(v - voltage) > 0.0001) fault = true;
-                    voltage = v; hasVoltage = true;
+                    if(c.feeder==null||!orientation.TryGetValue((c.feeder,c.feeder.selectedRoute),out int polarity))continue;
+                    supplies.Add(c);if(c.direction==TravelDirection.Off)continue;
+                    double v=c.Output*c.feederPolarity*polarity;
+                    if(hasVoltage&&Math.Abs(v-voltage)>0.0001)fault=true;
+                    voltage=v;hasVoltage=true;activeSupplies++;
                 }
-                bool load = false;
-                foreach (var loco in locos) if (loco.placed && orientation.ContainsKey(loco.cursor.track)) load = true;
-                foreach (var pair in orientation) { pair.Key.drive = fault ? 0 : voltage * pair.Value; pair.Key.fault = fault; pair.Key.loaded = load && Math.Abs(voltage) > 0; }
-                foreach (var c in supplies) c.fault = fault;
+                int loads=0;
+                foreach(var loco in locos)
+                {
+                    if(!loco.placed||loco.dragging)continue;bool pickup=false;
+                    foreach(var bogie in loco.bogies)foreach(double offset in bogie.AxleOffsets())
+                        if(loco.cursor.Offset(offset,out var axle)&&orientation.ContainsKey((axle.track,axle.route))&&!axle.track.DeadFrog(axle.distanceMm,axle.route))pickup=true;
+                    if(pickup)loads++;
+                }
+                foreach(var pair in orientation)
+                {
+                    var t=pair.Key.track;double drive=fault?0:voltage*pair.Value;bool loaded=!fault&&loads>0&&Math.Abs(voltage)>0;
+                    if(pair.Key.route==0){t.drive=drive;t.fault=fault;t.loaded=loaded;}
+                    else{t.branchDrive=drive;t.branchFault=fault;t.branchLoaded=loaded;}
+                }
+                foreach(var c in supplies)
+                {
+                    c.fault=fault;c.voltageVolts=fault?0:Math.Abs(voltage)*12;
+                    c.currentAmps=fault||c.direction==TravelDirection.Off?0:Math.Abs(voltage)*0.25*loads/Math.Max(1,activeSupplies);
+                }
             }
         }
     }
@@ -89,6 +110,20 @@ namespace ModelRailway
         public double speedMmPerSecond;
         public double maxSpeedMmPerSecond = 260, accelerationMmPerSecond2 = 180;
         public readonly List<TrackCursor> axles = new List<TrackCursor>();
+        public double MotorDrive
+        {
+            get
+            {
+                double strongest=0;
+                foreach(var bogie in bogies)foreach(double offset in bogie.AxleOffsets())
+                    if(cursor.Offset(offset,out var axle))
+                    {
+                        double pickup=axle.track.PickupDrive(axle.distanceMm,axle.route)*axle.forward;
+                        if(Math.Abs(pickup)>Math.Abs(strongest))strongest=pickup;
+                    }
+                return strongest;
+            }
+        }
         public bool CanOccupy(TrackCursor at, List<TrackCursor> output = null)
         {
             if (at.track == null || at.track.spec.scaleId != scaleId) return false;
@@ -104,7 +139,7 @@ namespace ModelRailway
         public void Tick(double seconds)
         {
             if (!placed || dragging || seconds <= 0) return;
-            double target = Powered ? cursor.track.drive * cursor.forward * maxSpeedMmPerSecond : 0;
+            double target = Powered ? MotorDrive * maxSpeedMmPerSecond : 0;
             // Off and faults cut the motor immediately. Other speed changes have a short ramp.
             if (Math.Abs(target) < 1e-9) speedMmPerSecond = 0;
             else speedMmPerSecond += Math.Max(-accelerationMmPerSecond2 * seconds, Math.Min(accelerationMmPerSecond2 * seconds, target - speedMmPerSecond));

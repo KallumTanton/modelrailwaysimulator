@@ -8,12 +8,13 @@ Open **Assets/Railway/Scenes/Garage.unity** and press **Play**.
 
 The saved camera and workshop preview also render while Play is stopped. Play creates the interactive workshop. On the Room tab choose Garage and enter board width/depth in **millimetres**. The 12 mm hardwood top sits on four 1000 mm corner legs at the room centre.
 
-For a quick demonstration, choose **Room → Build a starter circle** on an empty board. This places eight Radius 2 double curves, one controller and one locomotive. Choose Right and increase the dial to run.
+For a quick demonstration, choose **Room → Templates → Starter Circle**. This places eight Radius 2 double curves, one controller and one locomotive. Choose Right and increase the dial to run. The modal also offers the existing shunting oval and turnout junction, plus three new loops with sidings. See [all six templates](docs/templates.md).
 
 ## Build and operate
 
 - Drag a catalogue item onto the board and release. You can also click an item and click/release at its destination.
-- **Q / R** rotate a track preview by 22.5°. Bring an endpoint within 25 mm of a free compatible endpoint, then release. Both final endpoints are checked, so the last piece closes a loop.
+- Filter the Track catalogue with **Straight / Curve / Point**. Turnouts include small and large sizes in both hands, using the current OO planning system.
+- **Q / R** rotate a track preview by 22.5°. Bring an endpoint within 25 mm of a free compatible endpoint, then release. All final endpoints are checked, so the last piece closes a loop.
 - **Click** highlights an object. **Ctrl-click** adds/removes objects from the selection. Clicking alone does not move it; a drag starts after a five-pixel threshold.
 - Drag existing track to move its entire connected circuit. Multiple selected circuits move together. Stock and ramps anchored to those tracks follow them; board-mounted controllers remain where placed. **Q / R** rotates the complete track group.
 - The first **Delete** detaches selected connected track from its unselected neighbours while preserving joins within the selection. The next Delete removes it. Isolated track, controllers, stock and ramps delete immediately. Delete also cancels a held catalogue item or deletes an existing held object.
@@ -26,6 +27,7 @@ For a quick demonstration, choose **Room → Build a starter circle** on an empt
 - Compatible tension-lock ends couple when brought together. Wagons follow the locomotive along the connected splines in either direction, including reversed vehicles. A blocked wheelset stops the whole train.
 - Drag an **uncoupling ramp** onto straight track. Select it and press **U**, or use the Stock button, to raise/lower it. Stop slack couplings over the raised ramp to release them. Pull away to leave wagons behind. Loaded hooks stay coupled while being pulled over a ramp; buffers can still push with hooks lifted, and hooks re-engage after leaving the ramp.
 - **V** toggles the abstract view; **B** switches its connections/conduction layer. The View button cycles physical, connections and conduction.
+- Click a laid point and press **U**, or use the point-state button, to switch through/branch. The same key still toggles ramps. Occupied points are locked until the full stock/coupling footprint clears. All three endpoints can snap regardless of switch state.
 - **RMB** orbits, **MMB** pans, mouse wheel zooms, **T** toggles top view, **Home** resets, **Esc** cancels placement.
 - Bindings can be changed on the scene's RailwaySimulator component. Runtime keyboard handling pauses while editing a numeric field.
 - **Save**, **Load**, **Export CSV**, or **Ctrl+S**. Load restores layout/stock/throttle and puts controllers in Off.
@@ -34,7 +36,13 @@ For a quick demonstration, choose **Room → Build a starter circle** on an empt
 
 Default bindings are shared by controllers and act on the active one. The configuration object is separate from controller/electrical data.
 
-For the shunting example, choose **Stock → Build a shunting demo** on an empty board at least 1700 × 1100 mm. It creates a closed oval, loco, both wagons, controller and a lowered ramp under the first coupling. Select the ramp and press U while stopped, then D and increase throttle to pull the locomotive away. Lower the ramp and reverse to re-couple. The normal 1800 × 1200 mm board fits it.
+For the shunting example, choose **Room → Templates → Shunting Oval**, also available through the Stock tab's Templates shortcut. It creates a closed oval, loco, both wagons, controller and a lowered ramp under the first coupling. Select the ramp and press U while stopped, then D and increase throttle to pull the locomotive away. Lower the ramp and reverse to re-couple. The normal 1800 × 1200 mm board fits it.
+
+For points, choose **Room → Templates → Turnout Junction**. It connects all three legs of a small RH turnout, with a train and controller on the approach. Choose the route with U before running. The three siding-loop templates test small RH, small LH and large LH/RH turnouts in closed running circuits. A wrongly set trailing route blocks the train instead of derailing it.
+
+**A small turnout replaces a Single Straight through its straight route or a Radius 2 Single Curve through its branch.** It does not replace an R1 curve. See the [full curve-compatibility and geometry report](docs/turnouts.md).
+
+Templates replace the current layout as one undoable edit. The board grows to the advertised minimum if needed; Undo restores its previous dimensions and contents. New controllers start Off. While the modal is open, trains pause and workshop controls are blocked; **Close** or **Esc** dismisses it.
 
 Undo/redo records explicit editing operations, controller direction/throttle gestures, board changes and layout loading. Autonomous train travel is not recorded every frame. Snapshots include vehicle positions, speeds, coupling load state and ramps; motion resumes according to restored controller settings. History itself is session-local and is not saved to the layout file.
 
@@ -46,29 +54,25 @@ Track dimensions, origin X/Z, yaw, analytic spline evaluation, endpoint snapping
 
 A drag starts with the screen ray's available precision. Snapped poses are calculated from the authored dimensions in doubles. Use the exact pose fields when entering measured coordinates.
 
-Layout JSON writes every double with invariant-culture round-trip (`R`) numeric formatting. It uses the .NET DataContract JSON reader: a bit-exact regression test caught Unity JsonUtility changing the last bits of certain double values, so it is deliberately excluded from layout persistence. Each track stores stable ID, authored dimensions, gauge, exact pose and explicit reciprocal endpoint references. Version 2 also stores wagon variants, bogies, speeds, tension-lock connections and ramp position/length/state. Version 1 files still load with empty wagon/ramp/coupling collections. Import validates references, dimensions, bounds, wheel placement and mechanical links before replacing the layout. Undo snapshots use the same precision-preserving format.
+Layout JSON writes every double with invariant-culture round-trip (`R`) numeric formatting. It uses the .NET DataContract JSON reader: a bit-exact regression test caught Unity JsonUtility changing the last bits of certain double values, so it is deliberately excluded from layout persistence. Each track stores stable ID, authored dimensions, gauge, exact pose and reciprocal endpoint references. Version 2 added wagons, bogies, speeds, couplings and ramps. Version 3 added point geometry/handedness, selected route, third connection and vehicle path IDs. **Version 4** adds a versioned geometry profile and explicit branch tangent length. Versions 1–3 still load; earlier turnouts retain their exact authored footprints as load-only legacy profiles. Import validates references, dimensions, bounds, wheel placement and mechanical links. Undo snapshots use the same format.
 
 Save location: `Application.persistentDataPath/Layouts/garage-layout.json`.
 Construction export: `Application.persistentDataPath/Layouts/garage-construction.csv`.
 On Windows this is normally `%USERPROFILE%/AppData/LocalLow/ModelRailwaySimulator/Model Railway Workshop/Layouts/`. The exact path appears in the status message.
 
-CSV contains unrounded origin and endpoint coordinates, yaw radians, gauge, centreline length, radius, angle and endpoint connections. The origin is the baseboard centre: +X to the right and +Z toward the back wall. Board dimensions, 12 mm thickness and 1000 mm legs are recorded in the JSON. UI labels may round measurements for display; exported numeric values do not.
+CSV contains unrounded origin and endpoint coordinates, yaw radians, gauge, centreline length, radius, angle and endpoint connections. Appended point columns include the third endpoint/link, hand, selected path, lead/offset, modeled branch radius/length and frog type. Geometry profile and branch tangent length are included; each physical endpoint is exported independently. The origin is the baseboard centre: +X right, +Z toward the back wall. Board dimensions, 12 mm thickness and 1000 mm legs are recorded in JSON. UI labels may round; numeric exports do not.
 
 Finite IEEE 754 doubles are used; circular trigonometry has normal double-precision numerical error. Connection coincidence tolerance is 0.01 mm; regression checks verify authored closed circles within 0.00000001 mm. Rendering does not determine join accuracy. Save cancels an unfinished drag so only committed pieces enter the file.
 
-## Initial catalogue
+## Track catalogue
 
 In-game names are generic. OO uses 1:76.2 scale and **16.5 mm** rail gauge. Scale ratio and rail gauge are separate definitions.
 
-| Generic piece | Authored dimension | Source |
-| --- | --- | --- |
-| Straight | 168 mm | [PECO ST200](https://peco-uk.com/products/st200-peco-setrack-oo-ho-track-c100-standard-straight) |
-| Double straight | 335 mm | [PECO ST201](https://peco-uk.com/products/st201-peco-setrack-oo-ho-track-c100-double-straight) |
-| Radius 1 curve / double | 371 mm; 22.5° / 45° | [ST220](https://peco-uk.com/products/st220-peco-setrack-oo-ho-track-c100-no-1-radius-standard-curve), [ST221](https://peco-uk.com/products/st221-peco-setrack-oo-ho-track-c100-no-1-radius-double-curve) |
-| Radius 2 curve / double | 438 mm; 22.5° / 45° | [ST225](https://peco-uk.com/products/st225-peco-setrack-oo-ho-track-c100-no-2-radius-standard-curve), [ST226](https://peco-uk.com/products/st226-peco-setrack-oo-ho-track-c100-no-2-radius-double-curve) |
-| Radius 3 curve / double | 505 mm; 22.5° / 45° | [ST230](https://peco-uk.com/products/st230-peco-setrack-oo-ho-track-c100-no-3-radius-standard-curve), [ST231](https://peco-uk.com/products/st231-peco-setrack-oo-ho-track-c100-no-3-radius-double-curve) |
+The catalogue now follows **Hornby OO** dimensions. Existing straight and radius 1–3 curve dimensions already matched this basis. New turnouts use the standard and express footprints, with generic Small/Large labels; the former medium size is no longer offered.
 
-Double straight is authored as **335 mm**, not two mathematical 168 mm straights. Curves are exact analytic circular arcs, not sampled render meshes. Sources checked 3 November 2026. Rail/sleeper cross sections and locomotive body details are simplified visual geometry; layout centreline dimensions are the researched planning dimensions.
+See [the complete part/counterpart table](docs/track-catalogue.md) for every available piece, manufacturer codes, sources and scope. The small turnout replaces a **168 mm Single Straight** through its straight route and a **438 mm Radius 2 Single Curve** through its branch. It does not replace a first-radius curve. The large turnout has a 245 mm through route and a R852/11.25° arc plus tangent extension.
+
+Dimensions remain authored doubles. Published nominal measurements are preserved without stretching geometry to force joins: for example, 335 mm is not exactly twice 168 mm. See [turnout compatibility and precision notes](docs/turnouts.md).
 
 ## Simulation and extension points
 
@@ -76,6 +80,8 @@ Double straight is authored as **335 mm**, not two mathematical 168 mm straights
 - **Core/ElectricalModel.cs**: `IElectricalSystem`, first implementation `AnalogueDcSystem`, controller state, bogie definitions and constrained locomotive model.
 - **Core/CouplingModel.cs**: tension-lock connections, slack/tension state, uncoupling ramps, temporary buffer contacts and whole-consist movement.
 - **Core/LayoutEditing.cs**: rigid double-precision circuit operations and bounded transactional history.
+- **Core/TurnoutOperations.cs**: turnout occupancy/overhang protection and switching. TrackCursor carries route identity through the multi-port graph; electrical state is solved per route bus.
+- **Core/LayoutTemplates.cs**: shared template catalogue and double-precision builders for six validated layouts.
 - **Core/LayoutPersistence.cs**: versioned JSON, validation and construction CSV. New schema versions should use explicit migrations.
 - **Presentation/**: float/metre views of authoritative models.
 - **UI/**: catalogue, room/board configuration, dial and numeric pose editing.
@@ -84,11 +90,13 @@ Double straight is authored as **335 mm**, not two mathematical 168 mm straights
 
 The initial electrical model is ideal two-rail DC. Connected rails carry normalized signed voltage, including orientation changes at reversed joins. The HUD shows a nominal 12 V maximum and a simplified 0.25 A × throttle motor load estimate per locomotive. Animated conduction markers distinguish an energized unloaded circuit from one with a locomotive load. Opposing supplies, mismatched voltages or inconsistent rail polarity fault and de-energize the whole connected component; centre Off disconnects a supply. Resistance, feeder drop and detailed motor current curves can be added in another electrical system.
 
+Insulated-frog points route the common toe to the selected heel; inactive heels remain isolated from it and can be independently back-fed. A modeled 6 mm dead-frog interval is bridged by available axle pickups. The electrical graph follows selected route buses; the physical movement graph includes all connected legs. No extra frog wiring/polarity control is required in this model.
+
 The prototype locomotive is a primitive 0-4-0 tank engine with a 32 mm axle spacing. The open wagon uses a 36 mm wheelbase; the covered van uses 42 mm. They are generic prototype dimensions. Their coupling-centre spans are respectively 100, 90 and 100 mm. The standard tension-lock visual has a loop, lifting hook and ramp pin at each end. Ramps use an authored 40 mm length; this is a prototype design dimension rather than a measured commercial ramp. Stopping removes drawbar tension in this idealized model. Each axle independently follows the analytic spline; consist constraints propagate body orientation and keep coupling separation constant through curves and joins. The complete train stops at the last pose keeping all wheelsets on rails. Two- and four-wheel bogies are supported; derailment is absent.
 
-Adding another scale means defining its identity, ratio and gauge, then authoring catalogue dimensions and stock. Gauge/scale compatibility is checked at connections. Digital controllers should implement another electrical system, rather than modifying analogue direction/throttle semantics. Track geometry and endpoint topology are distinct so switches and additional routes can be introduced later.
+Adding another scale means defining its identity, ratio and gauge, then authoring catalogue dimensions and stock. Gauge/scale compatibility is checked at connections. Digital controllers should implement another electrical system, rather than modifying analogue direction/throttle semantics. Geometry, physical ports, selected paths and electrical route buses are distinct so further trackwork can extend them.
 
-No points/switches, derailment, digital control, scenery catalogue or resistive circuit solver are included in this iteration. Other coupling families can add another coupling-system implementation; the current solver implements tension locks only.
+Derailment, digital control, scenery catalogues and a resistive circuit solver are not included. Other coupling families can add another coupling-system implementation; the current solver implements tension locks only.
 
 ## Verification
 
@@ -96,9 +104,15 @@ Use **Railway → Verify core systems** in the Unity menu, or invoke `ModelRailw
 
 The original verification passes 583 assertions covering precision, geometry, traversal and electrical behavior. **Railway → Verify editing and coupling** (`RailwayFeatureVerification.RunAll`) adds 251 assertions for rigid circuit movement, detachment, bounded undo/redo, wagons, reversed hooks, whole-train constraints, raised-ramp release, buffer compression, re-coupling and versioned persistence. Live mouse/key checks are recorded in `docs/editing-coupling.md`.
 
+**Railway → Verify turnouts** (`TurnoutVerification.RunAll`) adds 617 assertions covering all four current point footprints and six legacy profiles, three-ended snapping, active/trailing routes, electrical isolation, frog pickups, stock protection, complete trains, persistence/history and curve compatibility. Total: **1,451 assertions**. Live turnout checks and research provenance are in [docs/turnouts.md](docs/turnouts.md).
+
+**Railway → Verify layout templates** (`TemplateVerification.RunAll`) adds 610 assertions for board fit, reciprocal connections, complete circuits, selected siding routes, electrical conduction, full-lap coupled running, exact persistence and undo: **2,061 total**. Modal and replacement checks are recorded in [docs/templates.md](docs/templates.md).
+
+**Railway → Verify conduction display** (`ConductionViewVerification.RunAll`) adds 128 assertions using actual TrackView renderers: both hands and sizes, both switch positions, isolated and loop back-feeds, terminal-only inactive voltage, selected-route animation and Off. It also covers a sole straight-heel feeder with an open common toe and a locomotive on the branch, reconnecting that feeder to the common input, and retaining the corrected isolation after save/load. The inactive-path animation regression fails before the fix and passes afterward. Combined total: **2,189 assertions**. Live U-key verification on the express oval confirmed that a back-fed through route retained 0.6 voltage while its indicator stopped and the selected branch indicator ran. Current console errors/warnings were zero; inspected captures are `Artifacts/conduction-through-fixed.png` and `Artifacts/conduction-branch-fixed.png`.
+
 Validation notes and captures are in `Artifacts/` (ignored by Git). See `docs/validation.md` for the checked behavior and Editor-specific limitations.
 
 ## Working conventions
 
-Read **AGENTS.md** before editing. Git is initialized on branch `main`; Unity-generated Library, Temp, Logs, UserSettings, build output and Artifacts are ignored. No remote or commit is created.
+Read **AGENTS.md** before editing. Git uses branch `main`, with [the project repository](https://github.com/KallumTanton/modelrailwaysimulator) as `origin`. Unity-generated Library, Temp, Logs, UserSettings, build output and Artifacts are ignored.
 

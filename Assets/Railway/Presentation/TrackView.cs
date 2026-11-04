@@ -6,78 +6,118 @@ namespace ModelRailway
     public sealed class TrackView : MonoBehaviour
     {
         public TrackModel Model { get; private set; }
-        GameObject physical, abstractRoot;
-        readonly List<Renderer> positive = new List<Renderer>(), negative = new List<Renderer>();
-        readonly Renderer[] ends = new Renderer[2];
-        Renderer centre;
-        GameObject pulse;
+        GameObject physical,abstractRoot;
+        Renderer[] ends;
+        readonly List<(Renderer renderer,int route,int side,double distance)> conduction=new List<(Renderer,int,int,double)>();
+        readonly List<LineRenderer> centres=new List<LineRenderer>();
+        readonly List<GameObject> pulses=new List<GameObject>();
+        readonly List<Transform> blades=new List<Transform>();
+        Transform throwbar;
+        static MmPoint Right(MmPoint tangent)=>new MmPoint(tangent.z,-tangent.x);
         public void Build(TrackModel model)
         {
-            Model = model;
-            physical = new GameObject("Sleepers and rails"); physical.transform.SetParent(transform,false);
-            abstractRoot = new GameObject("Abstract track"); abstractRoot.transform.SetParent(transform,false);
-            double gauge = RailwayCatalogue.Scale(model.spec.scaleId).gaugeMm;
-            int sleepers = Math.Max(2,(int)(model.spec.LengthMm/7));
+            Model=model;var spec=model.spec;double gauge=RailwayCatalogue.Scale(spec.scaleId).gaugeMm;
+            physical=new GameObject("Sleepers and rails");physical.transform.SetParent(transform,false);
+            abstractRoot=new GameObject("Abstract track");abstractRoot.transform.SetParent(transform,false);
+            int sleepers=Math.Max(2,(int)(spec.LengthMm/7));
             for(int i=0;i<=sleepers;i++)
             {
-                double s=model.spec.LengthMm*i/sleepers; var p=model.spec.Point(s);
-                var tie=RailVisual.Shape("Sleeper",physical.transform,p.Render(RailVisual.BoardTop+0.001),new Vector3(0.031f,0.002f,0.0028f),Palette.Sleeper);
-                var tan=model.spec.Tangent(s); tie.transform.localRotation=Quaternion.LookRotation(tan.Render(0));
-            }
-            int n=Math.Max(1,(int)Math.Ceiling(model.spec.LengthMm/8));
-            for(int i=0;i<n;i++)
-            {
-                double a=model.spec.LengthMm*i/n,b=model.spec.LengthMm*(i+1)/n;
-                var pa=model.spec.Point(a);var pb=model.spec.Point(b);
-                var ta=model.spec.Tangent(a);var tb=model.spec.Tangent(b);
-                var ra=new MmPoint(ta.z,-ta.x);var rb=new MmPoint(tb.z,-tb.x);
-                for(int side=-1;side<=1;side+=2)
+                double s=spec.LengthMm*i/sleepers;var p=spec.Point(s);float width=0.031f;
+                if(spec.IsPoint)
                 {
-                    var p1=pa+ra*(side*(gauge/2+0.6));var p2=pb+rb*(side*(gauge/2+0.6));
-                    RailVisual.Segment("Rail",physical.transform,p1.Render(1.016),p2.Render(1.016),0.0012f,0.004f,Palette.Rail);
-                    var line=RailVisual.Segment("Rail conduction",abstractRoot.transform,p1.Render(1.031),p2.Render(1.031),0.003f,0.003f,Palette.Off);
-                    (side>0?positive:negative).Add(line.GetComponent<Renderer>());
+                    double lo=0,hi=spec.RouteLength(1);
+                    for(int j=0;j<35;j++){double mid=(lo+hi)/2;if(spec.RoutePoint(mid,1).z<s)lo=mid;else hi=mid;}
+                    var branch=spec.RoutePoint((lo+hi)/2,1);p=new MmPoint(branch.x/2,s);width+=(float)(Math.Abs(branch.x)/1000);
                 }
-                // Collider is present in both physical and abstract views.
-                var hit=RailVisual.Segment("Track pick area",transform,pa.Render(1.016),pb.Render(1.016),0.035f,0.008f,Palette.Off,true);
-                hit.GetComponent<Renderer>().enabled=false;
+                var tie=RailVisual.Shape("Sleeper",physical.transform,p.Render(RailVisual.BoardTop+0.001),new Vector3(width,0.002f,0.0028f),Palette.Sleeper);
+                tie.transform.localRotation=Quaternion.LookRotation(spec.Tangent(s).Render(0));
             }
-            var lineObject=new GameObject("Connection spline");lineObject.transform.SetParent(abstractRoot.transform,false);
-            var lr=lineObject.AddComponent<LineRenderer>(); lr.useWorldSpace=false;lr.positionCount=n+1;lr.widthMultiplier=0.003f;lr.sharedMaterial=RailVisual.Material(Palette.Accent);
-            for(int i=0;i<=n;i++) lr.SetPosition(i,model.spec.Point(model.spec.LengthMm*i/n).Render(1.029));
-            centre=lr;
-            for(int i=0;i<2;i++)
-                ends[i]=RailVisual.Shape("Endpoint "+i,abstractRoot.transform,model.spec.Point(i==0?0:model.spec.LengthMm).Render(1.034),Vector3.one*0.009f,Palette.Off,PrimitiveType.Sphere).GetComponent<Renderer>();
-            pulse=RailVisual.Shape("Conduction indicator",abstractRoot.transform,Vector3.zero,new Vector3(0.008f,0.004f,0.008f),Palette.Accent,PrimitiveType.Sphere);
+            for(int route=0;route<spec.RouteCount;route++)
+            {
+                double length=spec.RouteLength(route);int n=Math.Max(1,(int)Math.Ceiling(length/5));
+                for(int i=0;i<n;i++)
+                {
+                    double a=length*i/n,b=length*(i+1)/n,mid=(a+b)/2;
+                    var pa=spec.RoutePoint(a,route);var pb=spec.RoutePoint(b,route);var ra=Right(spec.RouteTangent(a,route));var rb=Right(spec.RouteTangent(b,route));
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        var p1=pa+ra*(side*(gauge/2+0.6));var p2=pb+rb*(side*(gauge/2+0.6));
+                        bool crossing=spec.IsPoint&&side==(route==0?spec.handedness:-spec.handedness);
+                        bool dead=crossing&&model.DeadFrog(mid,route);
+                        if(route==0||a>=spec.toeLeadMm)RailVisual.Segment(dead?"Insulated frog rail":"Rail",physical.transform,p1.Render(1.016),p2.Render(1.016),0.0012f,0.004f,dead?Palette.Ink:Palette.Rail);
+                        var line=RailVisual.Segment("Route "+route+" rail conduction",abstractRoot.transform,p1.Render(1.031),p2.Render(1.031),0.003f,0.003f,Palette.Off);
+                        conduction.Add((line.GetComponent<Renderer>(),route,side,mid));
+                    }
+                    var hit=RailVisual.Segment("Track pick area",transform,pa.Render(1.016),pb.Render(1.016),0.035f,0.008f,Palette.Off,true);hit.GetComponent<Renderer>().enabled=false;
+                }
+                var lineGo=new GameObject("Route "+route+" spline");lineGo.transform.SetParent(abstractRoot.transform,false);
+                var lr=lineGo.AddComponent<LineRenderer>();lr.useWorldSpace=false;lr.positionCount=n+1;lr.widthMultiplier=0.003f;lr.sharedMaterial=RailVisual.Material(Palette.Off);
+                for(int i=0;i<=n;i++)lr.SetPosition(i,spec.RoutePoint(length*i/n,route).Render(1.029));
+                centres.Add(lr);pulses.Add(RailVisual.Shape("Conduction indicator "+route,abstractRoot.transform,Vector3.zero,Vector3.one*0.008f,Palette.Accent,PrimitiveType.Sphere));
+            }
+            ends=new Renderer[spec.EndCount];
+            for(int i=0;i<ends.Length;i++)ends[i]=RailVisual.Shape("Endpoint "+i,abstractRoot.transform,spec.EndPoint(i).Render(1.034),Vector3.one*0.009f,Palette.Off,PrimitiveType.Sphere).GetComponent<Renderer>();
+            if(spec.IsPoint)
+            {
+                double frogZ=spec.FrogDistance(0);
+                RailVisual.Shape("Plastic insulated frog",physical.transform,new MmPoint(spec.handedness*(gauge/2+0.6),frogZ).Render(1.017),new Vector3(0.004f,0.002f,0.008f),Palette.Ink);
+                throwbar=RailVisual.Shape("Moving point throwbar",physical.transform,new MmPoint(0,spec.toeLeadMm).Render(1.015),new Vector3(0.039f,0.002f,0.004f),Palette.Accent).transform;
+                for(int i=0;i<2;i++)blades.Add(RailVisual.Shape("Moving switch blade "+i,physical.transform,Vector3.zero,Vector3.one,Palette.Rail).transform);
+                RailVisual.Shape("Point lever",physical.transform,new MmPoint(-0.5*39,spec.toeLeadMm).Render(1.019),new Vector3(0.006f,0.007f,0.006f),Palette.Accent,PrimitiveType.Sphere);
+            }
             RefreshPose();
         }
-        public void RefreshPose()
-        {
-            transform.position=Model.origin.Render(0);
-            transform.rotation=Quaternion.Euler(0,(float)(Model.yawRadians*180/Math.PI),0);
-        }
         public void Rebind(TrackModel model){Model=model;RefreshPose();}
-        public void Present(int mode, bool selected, bool valid=true, bool preview=false)
+        public void RefreshPose(){transform.position=Model.origin.Render(0);transform.rotation=Quaternion.Euler(0,(float)(Model.yawRadians*180/Math.PI),0);}
+        public void Present(int mode,bool selected,bool valid=true,bool preview=false)
         {
-            physical.SetActive(mode==0);
-            abstractRoot.SetActive(mode!=0 || preview || selected);
-            Color state= !valid?Palette.Fault : selected||preview?Palette.Accent : Palette.Off;
-            centre.enabled=mode==1||selected||preview;
-            centre.sharedMaterial=RailVisual.Material(state);
-            foreach(var r in positive) { r.enabled=mode==2; r.sharedMaterial=RailVisual.Material(Model.fault?Palette.Fault:Model.drive>0?Palette.Positive:Model.drive<0?Palette.Negative:Palette.Off); }
-            foreach(var r in negative) { r.enabled=mode==2; r.sharedMaterial=RailVisual.Material(Model.fault?Palette.Fault:Model.drive>0?Palette.Negative:Model.drive<0?Palette.Positive:Palette.Off); }
-            for(int i=0;i<2;i++)
+            physical.SetActive(mode==0);abstractRoot.SetActive(mode!=0||selected||preview);
+            for(int route=0;route<centres.Count;route++)
             {
-                ends[i].enabled=mode==1||preview||selected;
-                ends[i].sharedMaterial=RailVisual.Material(!valid?Palette.Fault:Model.links[i].HasValue?Palette.Green:Palette.Accent);
+                bool active=Model.RouteOpen(route);
+                var centre=centres[route];centre.enabled=mode==1||selected||preview;
+                centre.transform.localPosition=new Vector3(0,active?0.001f:0,0);
+                centre.widthMultiplier=active?0.0035f:0.002f;
+                centre.sharedMaterial=RailVisual.Material(!valid?Palette.Fault:selected||preview?active?Palette.Accent:Palette.Muted:Model.spec.IsPoint&&active?Palette.Green:Palette.Off);
+                double drive=Model.Drive(route);var pulse=pulses[route];pulse.SetActive(mode==2&&active&&Math.Abs(drive)>0&&!Model.Fault(route));
+                if(pulse.activeSelf)
+                {
+                    double phase=Time.timeAsDouble*0.4*Math.Abs(drive)%1;if(drive<0)phase=1-phase;
+                    pulse.transform.localPosition=Model.spec.RoutePoint(Model.spec.RouteLength(route)*phase,route).Render(1.038);
+                    pulse.transform.localScale=Vector3.one*(Model.Loaded(route)?0.009f:0.005f);
+                }
             }
-            pulse.SetActive(mode==2&&Math.Abs(Model.drive)>0);
-            if(pulse.activeSelf)
+            foreach(var item in conduction)
             {
-                double phase=Time.timeAsDouble*0.4*Math.Abs(Model.drive)%1;
-                if(Model.drive<0)phase=1-phase;
-                pulse.transform.localPosition=Model.spec.Point(Model.spec.LengthMm*phase).Render(1.038);
-                pulse.transform.localScale=Vector3.one*(Model.loaded?0.009f:0.005f);
+                var r=item.renderer;r.enabled=mode==2&&!(Model.spec.IsPoint&&item.distance<Model.spec.toeLeadMm&&item.route!=Model.selectedRoute);double drive=Model.Drive(item.route);
+                bool active=Model.RouteOpen(item.route);
+                // A disconnected heel may have voltage from a loop or another feeder, but it cannot
+                // conduct through the switch. Show that voltage at the heel terminals only.
+                bool terminal=item.distance>=Model.spec.RouteLength(item.route)-5;
+                bool crossing=Model.spec.IsPoint&&item.side==(item.route==0?Model.spec.handedness:-Model.spec.handedness);
+                Color c=!active&&!terminal?Palette.Off:Model.Fault(item.route)?Palette.Fault:crossing&&Model.DeadFrog(item.distance,item.route)?Palette.Ink:drive==0?Palette.Off:drive*item.side>0?Palette.Positive:Palette.Negative;
+                r.sharedMaterial=RailVisual.Material(c);
+                var position=r.transform.localPosition;position.y=active?1.032f:1.030f;r.transform.localPosition=position;
+            }
+            for(int i=0;i<ends.Length;i++)
+            {
+                ends[i].enabled=mode==1||selected||preview;
+                bool active=!Model.spec.IsPoint||i==0||i==Model.spec.RouteEnd(Model.selectedRoute);
+                ends[i].sharedMaterial=RailVisual.Material(!valid?Palette.Fault:Model.links[i].HasValue?active?Palette.Green:Palette.Off:Palette.Accent);
+            }
+            if(throwbar)
+            {
+                var spec=Model.spec;int route=Model.selectedRoute;double gauge=RailwayCatalogue.Scale(spec.scaleId).gaugeMm/2+0.6;
+                throwbar.localPosition=new MmPoint(route==1?spec.handedness*2:0,spec.toeLeadMm).Render(1.015);
+                for(int i=0;i<blades.Count;i++)
+                {
+                    int side=i==0?-1:1;double a=spec.toeLeadMm,b=Math.Min(spec.RouteLength(route),a+45);
+                    var pa=spec.RoutePoint(a,route)+Right(spec.RouteTangent(a,route))*(side*gauge);
+                    var pb=spec.RoutePoint(b,route)+Right(spec.RouteTangent(b,route))*(side*gauge);
+                    Vector3 start=pa.Render(1.019),end=pb.Render(1.019);
+                    blades[i].localPosition=(start+end)/2;blades[i].localRotation=Quaternion.LookRotation(end-start);
+                    blades[i].localScale=new Vector3(0.0014f,0.002f,Vector3.Distance(start,end));
+                }
             }
         }
     }

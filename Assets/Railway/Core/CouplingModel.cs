@@ -17,7 +17,7 @@ namespace ModelRailway
         public TrackCursor cursor;
         public double lengthMm = 40;
         public bool raised = true;
-        public bool Fits(TrackCursor at) => at.track != null && !at.track.spec.IsCurve && at.distanceMm >= lengthMm/2 && at.distanceMm+lengthMm/2 <= at.track.spec.LengthMm;
+        public bool Fits(TrackCursor at) => at.track != null && !at.track.spec.IsCurve && !at.track.spec.IsPoint && at.distanceMm >= lengthMm/2 && at.distanceMm+lengthMm/2 <= at.LengthMm;
         public bool Covers(TrackCursor at) => raised && RailPath.Distance(cursor,at,lengthMm/2,out _);
     }
     public sealed class CouplingSystem
@@ -151,7 +151,7 @@ namespace ModelRailway
                 }
             }
         }
-        static double Command(RollingStockModel stock) => stock.Powered&&stock.placed?stock.cursor.track.drive*stock.cursor.forward*stock.maxSpeedMmPerSecond:0;
+        static double Command(RollingStockModel stock) => stock.Powered&&stock.placed?stock.MotorDrive*stock.maxSpeedMmPerSecond:0;
         static double Intent(LayoutSession session,RollingStockModel stock)
         {
             var facing=new Dictionary<RollingStockModel,int>{{stock,1}};var queue=new Queue<RollingStockModel>();queue.Enqueue(stock);

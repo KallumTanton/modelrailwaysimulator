@@ -16,7 +16,16 @@ namespace ModelRailway
         TMP_Text status,telemetry,controllerName,percent,feeder,selection,modeText,overview;
         TMP_InputField width,depth,poseX,poseZ,poseYaw,historyLimit;
         UnityEngine.UI.Button undoButton,redoButton;
+        UnityEngine.UI.Button pointSwitchButton;
+        TMP_Text pointPower;
+        readonly Dictionary<string,UnityEngine.UI.Button> catalogueButtons=new Dictionary<string,UnityEngine.UI.Button>();
+        readonly Dictionary<string,UnityEngine.UI.Image> filterButtons=new Dictionary<string,UnityEngine.UI.Image>();
+        public string CatalogueFilter { get; private set; }="Straight";
         RotaryDial dial;
+        GameObject templatesModal;
+        CanvasGroup workshopInput;
+        TMP_Text templateFeedback;
+        public bool ModalOpen=>templatesModal!=null&&templatesModal.activeSelf;
         UnityEngine.UI.Image left,off,right;
         string currentTab="Track"; ControllerModel lastController;
         static readonly CultureInfo Invariant=CultureInfo.InvariantCulture;
@@ -49,16 +58,18 @@ namespace ModelRailway
             field.contentType=TMP_InputField.ContentType.Standard;field.characterLimit=80;field.lineType=TMP_InputField.LineType.SingleLine;
             field.selectionColor=Palette.Green;return field;
         }
-        void DragButton(Transform parent,string label,float y,Action action)
+        UnityEngine.UI.Button DragButton(Transform parent,string label,float y,Action action)
         {
             var b=Button("Catalogue item",parent,label,14,y,292,46);
             var drag=b.gameObject.AddComponent<PlacementButton>();drag.begin=()=>{EventSystem.current?.SetSelectedGameObject(null);action();};
+            return b;
         }
         public void Build(RailwaySimulator simulator,TMP_FontAsset chosenFont)
         {
             sim=simulator;font=chosenFont?chosenFont:TMP_Settings.defaultFontAsset;
             var go=new GameObject("Workshop UI",typeof(RectTransform),typeof(Canvas),typeof(UnityEngine.UI.CanvasScaler),typeof(UnityEngine.UI.GraphicRaycaster));
             canvas=(RectTransform)go.transform;canvas.SetParent(transform,false);
+            workshopInput=go.AddComponent<CanvasGroup>();
             var c=go.GetComponent<Canvas>();c.renderMode=RenderMode.ScreenSpaceOverlay;c.sortingOrder=20;
             var scaler=go.GetComponent<UnityEngine.UI.CanvasScaler>();scaler.uiScaleMode=UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution=new Vector2(1600,900);scaler.matchWidthOrHeight=0.5f;
@@ -112,10 +123,11 @@ namespace ModelRailway
             var footer=Panel("Footer",canvas,0,0,1600,82,Palette.Ink,true);
             footer.rectTransform.anchorMin=new Vector2(0,0);footer.rectTransform.anchorMax=new Vector2(1,0);footer.rectTransform.pivot=new Vector2(0,0);footer.rectTransform.anchoredPosition=Vector2.zero;footer.rectTransform.sizeDelta=new Vector2(0,82);
             status=Text("Status",footer.transform,"",20,8,1560,39,15,Palette.Accent);
-            Text("Controls",footer.transform,"Click / Ctrl-click selects · Drag moves circuit · Delete detaches / deletes | Ctrl+Z undo · Ctrl+Y redo | RMB orbit · MMB pan · Wheel zoom | Q/R rotate · F reverse · U ramp · Tab controller",20,50,1560,24,13,Palette.Muted);
+            Text("Controls",footer.transform,"Click / Ctrl-click selects · Drag moves circuit · Delete detaches / deletes | Ctrl+Z undo · Ctrl+Y redo | RMB orbit · MMB pan · Wheel zoom | Q/R rotate · F reverse · U switch · Tab controller",20,50,1560,24,13,Palette.Muted);
             var viewPanel=Panel("View caption",canvas,365,88,650,60,Palette.Paper).rectTransform;
             modeText=Text("View name",viewPanel,"",10,4,630,25,18,Palette.Ink);
             overview=Text("Layout summary",viewPanel,"",10,32,630,22,13,Palette.Ink);
+            BuildTemplates();
             ShowTab("Track");
         }
         void BuildRoom(Transform parent)
@@ -134,21 +146,61 @@ namespace ModelRailway
                 else sim.SetMessage("Enter dimensions as millimetres using a decimal point.");
             },Palette.Green);
             Text("Construction",parent,"12 mm hardwood top\n1000 mm corner legs\n1 Unity unit = 1 metre\nBoard centred in garage",14,390,292,110,16);
-            Button("Starter layout",parent,"Build a starter circle",14,532,292,46,sim.CreateDemo);
-            Text("Starter hint",parent,"Circle demo on an empty board.",14,590,292,30,14,Palette.Muted);
+            Button("Templates",parent,"Templates",14,532,292,46,OpenTemplates,Palette.Green);
+            Text("Template help",parent,"Try running loops, sidings and shunting layouts. Loading is undoable.",14,588,292,40,13,Palette.Muted);
             Text("History label",parent,"Undo limit",14,635,110,30,15,Palette.Muted);
             historyLimit=Input("Undo limit",parent,sim.historyCapacity.ToString(Invariant),130,630,68);
             Button("Set history limit",parent,"Apply",207,630,99,37,()=>{if(int.TryParse(historyLimit.text,out int n))sim.SetHistoryCapacity(n);else sim.SetMessage("Enter an integer undo limit.");});
         }
+        void BuildTemplates()
+        {
+            var shade=Panel("Templates modal",canvas,0,0,0,0,new Color(0,0,0,0.72f),true);
+            templatesModal=shade.gameObject;var cover=shade.rectTransform;cover.anchorMin=Vector2.zero;cover.anchorMax=Vector2.one;cover.offsetMin=cover.offsetMax=Vector2.zero;
+            var modalInput=shade.gameObject.AddComponent<CanvasGroup>();modalInput.ignoreParentGroups=true;
+            var window=Panel("Templates window",shade.transform,0,0,850,650,Palette.Ink,true).rectTransform;
+            window.anchorMin=window.anchorMax=new Vector2(0.5f,0.5f);window.pivot=new Vector2(0.5f,0.5f);window.anchoredPosition=Vector2.zero;
+            Text("Templates title",window,"LAYOUT TEMPLATES",24,20,610,34,25,Palette.Accent);
+            Button("Close templates",window,"Close [Esc]",698,20,128,36,CloseTemplates);
+            Text("Template instructions",window,"Choose a layout to load. This replaces the current layout; Undo restores it.\nThe board grows if needed. Trains pause while this window is open.",24,64,802,44,14,Palette.Muted);
+            for(int i=0;i<LayoutTemplates.All.Count;i++)
+            {
+                var template=LayoutTemplates.All[i];
+                string label=template.label+"\n<size=13>"+template.description+"</size>\n<size=12><color=#A7BCBD>Minimum board: "+template.minimumWidthMm.ToString("0",Invariant)+" × "+template.minimumDepthMm.ToString("0",Invariant)+" mm</color></size>";
+                Button("Template "+template.id,window,label,24,116+i*74,802,68,()=>
+                {
+                    if(sim.CreateTemplate(template.id))CloseTemplates();else templateFeedback.text=sim.Message;
+                });
+            }
+            templateFeedback=Text("Template feedback",window,"",24,574,802,48,14,Palette.Accent);
+            templatesModal.SetActive(false);
+        }
+        public void OpenTemplates()
+        {
+            sim.PrepareForModal();workshopInput.interactable=false;templatesModal.SetActive(true);templatesModal.transform.SetAsLastSibling();
+            templateFeedback.text="Current board: "+sim.Layout.widthMm.ToString("0.###",Invariant)+" × "+sim.Layout.depthMm.ToString("0.###",Invariant)+" mm. Controllers in new layouts start Off.";
+            EventSystem.current?.SetSelectedGameObject(null);
+        }
+        public void CloseTemplates()
+        {templatesModal.SetActive(false);workshopInput.interactable=true;EventSystem.current?.SetSelectedGameObject(null);}
+        public void ShowBoardDimensions()
+        {width.SetTextWithoutNotify(sim.Layout.widthMm.ToString("R",Invariant));depth.SetTextWithoutNotify(sim.Layout.depthMm.ToString("R",Invariant));}
         void BuildTracks(Transform parent)
         {
             Text("Heading",parent,"TRACK CATALOGUE",14,0,292,34,23,Palette.Accent);
             Text("Track scale",parent,"OO  /  16.5 mm rails  /  1:76.2",14,35,292,26,14,Palette.Muted);
+            string[] filters={"Straight","Curve","Point"};
+            for(int i=0;i<filters.Length;i++)
+            {
+                string filter=filters[i];filterButtons[filter]=Button("Filter "+filter,parent,filter,14+i*99,68,94,34,()=>SetCatalogueFilter(filter)).GetComponent<UnityEngine.UI.Image>();
+            }
             for(int i=0;i<RailwayCatalogue.Tracks.Count;i++)
             {
                 var spec=RailwayCatalogue.Tracks[i];
-                DragButton(parent,spec.label+"\n<size=12><color=#A7BCBD>"+spec.Dimensions+"</color></size>",70+i*49,()=>sim.BeginTrack(spec));
+                catalogueButtons[spec.id]=DragButton(parent,spec.label+"\n<size=12><color=#A7BCBD>"+spec.Dimensions+"</color></size>",116+i*49,()=>sim.BeginTrack(spec));
             }
+            SetCatalogueFilter(CatalogueFilter);
+            pointPower=Text("Point power status",parent,"",14,326,292,80,13,Palette.Muted);
+            pointSwitchButton=Button("Switch selected point",parent,"Select a point to switch [U]",14,421,292,37,sim.ToggleSelectedSwitches);
             Text("Instructions",parent,"Click / Ctrl-click selects. Drag moves circuit.\nDelete detaches, then removes. Q/R rotates.",14,471,292,45,13,Palette.Muted);
             selection=Text("Selected track",parent,"EXACT POSE / no selection",14,525,292,26,15,Palette.Accent);
             Text("Pose labels",parent,"X / mm            Z / mm           Yaw / deg",14,556,292,22,12,Palette.Muted);
@@ -158,6 +210,18 @@ namespace ModelRailway
                 if(Number(poseX.text,out double x)&&Number(poseZ.text,out double z)&&Number(poseYaw.text,out double yaw))sim.ApplyPose(x,z,yaw);
                 else sim.SetMessage("Enter finite decimal measurements.");
             });
+        }
+        public void SetCatalogueFilter(string filter)
+        {
+            if(filter!="Straight"&&filter!="Curve"&&filter!="Point")return;
+            CatalogueFilter=filter;int row=0;
+            foreach(var spec in RailwayCatalogue.Tracks)
+            {
+                if(!catalogueButtons.TryGetValue(spec.id,out var button))continue;
+                bool visible=spec.Category==filter;button.gameObject.SetActive(visible);
+                if(visible)((RectTransform)button.transform).anchoredPosition=new Vector2(14,-(116+49*row++));
+            }
+            foreach(var pair in filterButtons)pair.Value.color=pair.Key==filter?Palette.Green:Palette.Ink;
         }
         void BuildPower(Transform parent)
         {
@@ -181,9 +245,9 @@ namespace ModelRailway
             DragButton(parent,"Uncoupling ramp\n<size=12>40 mm · straight track · select + U</size>",261,sim.BeginRamp);
             Text("Stock instructions",parent,"Drag onto clear rails. F reverses stock.\nTouch tension-lock ends to couple.\n\nStop slack couplers over a raised ramp to release them. Pulling trains stay coupled; buffers still push with hooks raised.",14,325,292,140,15);
             Button("Toggle ramp",parent,"Raise / lower selected ramp [U]",14,477,292,40,sim.ToggleSelectedRamps);
-            Button("Shunting demo",parent,"Build a shunting demo",14,529,292,42,sim.CreateShuntingDemo,Palette.Green);
+            Button("Shunting demo",parent,"Templates / shunting layouts",14,529,292,42,OpenTemplates,Palette.Green);
             Button("Remove stock",parent,"Return all rolling stock",14,583,292,40,sim.RemoveLocomotives);
-            Text("Future stock",parent,"Demo needs an empty 1700 × 1100+ mm board. Two- and four-wheel bogies supported.",14,634,292,40,13,Palette.Muted);
+            Text("Future stock",parent,"Templates include a shunting oval with coupled stock. Two- and four-wheel bogies supported.",14,634,292,40,13,Palette.Muted);
         }
         public void ShowTab(string name)
         {
@@ -208,6 +272,19 @@ namespace ModelRailway
             int joins=0;foreach(var t in sim.Layout.tracks)foreach(var l in t.links)if(l.HasValue)joins++;
             overview.text=sim.Layout.tracks.Count+" track · "+sim.Session.Stock.Count()+" stock · "+sim.SelectedIds.Count+" selected | Undo "+sim.History.UndoCount+" / Redo "+sim.History.RedoCount;
             undoButton.interactable=sim.History.UndoCount>0;redoButton.interactable=sim.History.RedoCount>0;
+            bool point=sim.SelectedTrack!=null&&sim.SelectedTrack.spec.IsPoint;
+            pointSwitchButton.interactable=point&&!sim.HasPlacement;
+            pointSwitchButton.GetComponentInChildren<TMP_Text>().text=point?"Point: "+(sim.SelectedTrack.selectedRoute==0?"Through":"Branch")+" / switch [U]":"Select a point to switch [U]";
+            pointPower.gameObject.SetActive(point&&CatalogueFilter=="Point");
+            if(point)
+            {
+                var track=sim.SelectedTrack;int route=track.selectedRoute;
+                bool isolated=!track.Fault(route)&&Math.Abs(track.Drive(route))<1e-9&&Math.Abs(track.Drive(1-route))>1e-9;
+                pointPower.color=isolated?Palette.Accent:Palette.Muted;
+                pointPower.text=(route==0?"Through":"Branch")+" route: "+(Math.Abs(track.Drive(route))*12).ToString("0.0",Invariant)+" V\n";
+                if(isolated)pointPower.text+=(route==0?"Branch":"Straight")+" heel is live; common toe is isolated.\nPower > Connect feeder; click this point.";
+                else pointPower.text+=track.Fault(route)?"FAULT: check controller supplies.":"The common toe feeds the selected exit.";
+            }
             var c=sim.ActiveController;
             if(c!=lastController){lastController=c;EventSystem.current?.SetSelectedGameObject(null);}
             controllerName.text=c==null?"NO ACTIVE CONTROLLER":"CONTROLLER "+(sim.Session.controllers.IndexOf(c)+1)+"  /  ACTIVE";
@@ -218,11 +295,7 @@ namespace ModelRailway
             left.color=c!=null&&c.direction==TravelDirection.Left?Palette.Green:Palette.Panel;
             off.color=c==null||c.direction==TravelDirection.Off?Palette.Green:Palette.Panel;
             right.color=c!=null&&c.direction==TravelDirection.Right?Palette.Green:Palette.Panel;
-            double current=0;bool energized=c!=null&&c.feeder!=null&&!c.fault;
-            if(energized)foreach(var loco in sim.Session.locomotives)
-                if(loco.placed&&sim.Layout.Component(c.feeder).Contains(loco.cursor.track))current+=Math.Abs(c.feeder.drive)*0.25;
-            telemetry.text=(energized?(Math.Abs(c.feeder.drive)*12).ToString("0.0",Invariant):"0.0")+" V  /  "+current.ToString("0.00",Invariant)+" A est.  /  "+(sim.ViewMode==2?"AMBER +  /  CYAN −":"V / B diagnostic views");
+            telemetry.text=(c?.voltageVolts??0).ToString("0.0",Invariant)+" V  /  "+(c?.currentAmps??0).ToString("0.00",Invariant)+" A est.  /  "+(sim.ViewMode==2?"AMBER +  /  CYAN −":"V / B diagnostic views");
         }
     }
 }
-

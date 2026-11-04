@@ -58,7 +58,7 @@ namespace ModelRailway
             foreach(var a in tracks) foreach(var b in layout.tracks)
             {
                 if(tracks.Contains(b) || !LayoutModel.Compatible(a,b)) continue;
-                for(int i=0;i<2;i++) for(int j=0;j<2;j++)
+                for(int i=0;i<a.links.Length;i++) for(int j=0;j<b.links.Length;j++)
                 {
                     if(a.links[i].HasValue || b.links[j].HasValue) continue;
                     double distance = (a.End(i).Position-b.End(j).Position).Length;
@@ -75,7 +75,7 @@ namespace ModelRailway
         public static int Detach(LayoutModel layout, HashSet<TrackModel> selected)
         {
             int count = 0;
-            foreach(var t in selected) for(int e=0;e<2;e++)
+            foreach(var t in selected) for(int e=0;e<t.links.Length;e++)
             {
                 var link = t.links[e]; if(!link.HasValue || selected.Contains(link.Value.track)) continue;
                 link.Value.track.links[link.Value.end] = null; t.links[e] = null; count++;
@@ -87,8 +87,8 @@ namespace ModelRailway
     {
         public static bool Distance(TrackCursor from, TrackCursor to, double maximumMm, out double signedMm)
         {
-            signedMm = 0; if(from.track == null || to.track == null) return false;
-            if(from.track == to.track)
+            signedMm = 0; if(from.track == null || to.track == null||!from.track.RouteOpen(from.route)||!to.track.RouteOpen(to.route)) return false;
+            if(from.track == to.track&&from.route==to.route)
             {
                 double d = (to.distanceMm-from.distanceMm)*from.forward;
                 if(Math.Abs(d) <= maximumMm) { signedMm = d; return true; }
@@ -98,14 +98,15 @@ namespace ModelRailway
                 var cursor = from; double travelled = 0;
                 for(int guard=0;guard<10000;guard++)
                 {
-                    int sign = cursor.forward*direction; int end = sign > 0 ? 1 : 0;
-                    travelled += sign > 0 ? cursor.track.spec.LengthMm-cursor.distanceMm : cursor.distanceMm;
+                    int sign = cursor.forward*direction; int end = sign > 0 ? cursor.track.spec.RouteEnd(cursor.route) : 0;
+                    travelled += sign > 0 ? cursor.LengthMm-cursor.distanceMm : cursor.distanceMm;
                     if(travelled > maximumMm || !cursor.track.links[end].HasValue) break;
                     var next = cursor.track.links[end].Value;
-                    cursor = new TrackCursor(next.track, next.end == 0 ? 0 : next.track.spec.LengthMm, (next.end == 0 ? 1 : -1)*direction);
-                    if(cursor.track == to.track)
+                    if(!next.track.TryEnter(next.end,out int route,out double distanceAtEnd))break;
+                    cursor = new TrackCursor(next.track,distanceAtEnd,(next.end == 0 ? 1 : -1)*direction,route);
+                    if(cursor.track == to.track&&cursor.route==to.route)
                     {
-                        double distance = travelled + (next.end == 0 ? to.distanceMm : to.track.spec.LengthMm-to.distanceMm);
+                        double distance = travelled + (next.end == 0 ? to.distanceMm : to.LengthMm-to.distanceMm);
                         if(distance <= maximumMm) { signedMm = distance*direction; return true; }
                     }
                 }
