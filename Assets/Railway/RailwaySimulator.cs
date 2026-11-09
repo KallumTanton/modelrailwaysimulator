@@ -56,7 +56,7 @@ namespace ModelRailway
             entities=new GameObject("Layout entities").transform;entities.SetParent(worldRoot,false);RailVisual.Board(boardRoot,Layout);
             var go=sceneCamera?sceneCamera.gameObject:new GameObject("Workshop camera");viewCamera=sceneCamera?sceneCamera:go.AddComponent<Camera>();go.tag="MainCamera";
             viewCamera.clearFlags=CameraClearFlags.SolidColor;viewCamera.backgroundColor=Palette.Floor;viewCamera.nearClipPlane=0.01f;viewCamera.farClipPlane=40;viewCamera.fieldOfView=43;
-            viewCamera.rect=new Rect(0.225f,0.075f,0.775f,0.84f);if(!go.GetComponent<AudioListener>())go.AddComponent<AudioListener>();
+            if(!go.GetComponent<AudioListener>())go.AddComponent<AudioListener>();
             RenderSettings.skybox=null;RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Flat;RenderSettings.ambientLight=Palette.Wall*0.8f;RenderSettings.fog=false;
             var sun=new GameObject("Garage daylight");sun.transform.SetParent(worldRoot,false);var light=sun.AddComponent<Light>();light.type=LightType.Directional;light.color=Palette.Paper;light.intensity=1.8f;light.shadows=LightShadows.Soft;sun.transform.rotation=Quaternion.Euler(48,-38,0);
             var bounce=new GameObject("Window bounce");bounce.transform.SetParent(worldRoot,false);bounce.transform.position=new Vector3(-1.8f,2.3f,-1);var fill=bounce.AddComponent<Light>();fill.type=LightType.Point;fill.color=Palette.Paper;fill.intensity=2;fill.range=6;
@@ -94,7 +94,7 @@ namespace ModelRailway
                             if(keyboard[Key.C].wasPressedThisFrame)ToggleConstructionBranch();
                             if(keyboard[Key.Enter].wasPressedThisFrame)PlaceConstruction();
                         }
-                        if(keyboard[keys.nextController].wasPressedThisFrame&&Session.controllers.Count>0){EndControlEdit();activeController=(activeController+1)%Session.controllers.Count;}
+                        if(keyboard[keys.nextController].wasPressedThisFrame)NextController();
                         if(keyboard[keys.left].wasPressedThisFrame)SetDirection(TravelDirection.Left);
                         if(keyboard[keys.off].wasPressedThisFrame)SetDirection(TravelDirection.Off);
                         if(keyboard[keys.right].wasPressedThisFrame)SetDirection(TravelDirection.Right);
@@ -107,8 +107,8 @@ namespace ModelRailway
                         if(keyboard[keys.abstractView].wasPressedThisFrame)SetView(ViewMode==0?previousAbstract:0);
                         if(keyboard[keys.abstractLayer].wasPressedThisFrame)SetView(ViewMode==1?2:1);
                         if(keyboard[keys.toggleRamp].wasPressedThisFrame)ToggleSelectedSwitches();
-                        if(keyboard[keys.topView].wasPressedThisFrame)cameraPitch=cameraPitch>85?57:89.8f;
-                        if(keyboard[keys.resetView].wasPressedThisFrame){cameraTarget=new Vector3(0,0.95f,0);cameraYaw=0;cameraPitch=57;cameraDistance=2.8f;}
+                        if(keyboard[keys.topView].wasPressedThisFrame)ToggleTopView();
+                        if(keyboard[keys.resetView].wasPressedThisFrame)ResetCamera();
                         double degrees=(keyboard[keys.rotateRight].wasPressedThisFrame?22.5:0)-(keyboard[keys.rotateLeft].wasPressedThisFrame?22.5:0);
                         rotationRadians+=degrees*Math.PI/180;
                         if(heldStock!=null&&keyboard[keys.reverseLoco].wasPressedThisFrame)reverseStock=!reverseStock;
@@ -141,6 +141,10 @@ namespace ModelRailway
             Present(dt);hud.Refresh();
         }
         public void ApplyZoom(float scroll){if(scroll!=0)cameraDistance=Mathf.Clamp(cameraDistance*Mathf.Exp(-scroll*zoomSensitivity),0.22f,12);}
+        public void NextController(){if(Session.controllers.Count==0)return;EndControlEdit();activeController=(activeController+1)%Session.controllers.Count;}
+        public void ToggleTopView(){cameraPitch=cameraPitch>85?57:89.8f;UpdateCamera();}
+        public void ResetCamera(){cameraTarget=new Vector3(0,0.95f,0);cameraYaw=0;cameraPitch=57;cameraDistance=2.8f;UpdateCamera();}
+        public void SetWorkspaceViewport(Rect viewport){if(viewCamera)viewCamera.rect=viewport;}
         void UpdateCamera(){var rotation=Quaternion.Euler(cameraPitch,cameraYaw,0);viewCamera.transform.SetPositionAndRotation(cameraTarget+rotation*new Vector3(0,0,-cameraDistance),rotation);}
         bool PointerBoard(out MmPoint p)
         {

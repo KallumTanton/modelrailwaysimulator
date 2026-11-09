@@ -1,0 +1,224 @@
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+namespace ModelRailway
+{
+    public sealed partial class RailwayHud
+    {
+        GameObject toolPanel;
+        TMP_Text toolTitle;
+        UnityEngine.UI.Button nextControllerButton;
+        readonly UnityEngine.UI.Image[] viewButtons=new UnityEngine.UI.Image[3];
+        const float RailWidth=96, PanelWidth=328, HeaderHeight=48, DockHeight=176;
+
+        void BuildDesktopShell()
+        {
+            var header=Panel("Header",canvas,0,0,0,HeaderHeight,Palette.Ink,true).rectTransform;
+            header.anchorMax=new Vector2(1,1);
+            Text("Brand",header,"MODEL RAILWAY / WORKSHOP",18,10,440,30,20).fontStyle=FontStyles.Bold;
+            overview=Text("Layout summary",header,"",470,14,730,24,14,Palette.Muted);
+            var actions=Rect("Header actions",header,0,8,500,32);
+            actions.anchorMin=actions.anchorMax=new Vector2(1,1);actions.pivot=new Vector2(1,1);actions.anchoredPosition=new Vector2(-12,-8);
+            undoButton=Button("Undo",actions,"Undo",0,0,80,32,sim.Undo);
+            redoButton=Button("Redo",actions,"Redo",86,0,80,32,sim.Redo);
+            Button("Save",actions,"Save",172,0,80,32,sim.Save);
+            Button("Load",actions,"Load",258,0,80,32,sim.Load);
+            Button("Export",actions,"Export CSV",344,0,156,32,sim.ExportCsv);
+
+            var rail=Panel("Tool rail",canvas,0,0,RailWidth,0,Palette.Ink,true).rectTransform;
+            rail.anchorMin=Vector2.zero;rail.anchorMax=new Vector2(0,1);
+            rail.offsetMin=new Vector2(0,DockHeight);rail.offsetMax=new Vector2(RailWidth,-HeaderHeight);
+            var railScroll=ScrollArea("Rail scroll",rail,0);
+            var railContent=FixedScrollBody(railScroll,"Rail buttons",RailWidth,636);
+            var names=new[]{"Room","Board","Track","Power","Rolling Stock","Planning"};
+            for(int i=0;i<names.Length;i++)
+            {
+                string name=names[i];
+                var button=Button(name+" tool",railContent,"",6,8+i*74,84,68,()=>ToggleTool(name),Palette.Ink);
+                DrawToolIcon(button.transform,i);
+                var label=button.GetComponentInChildren<TMP_Text>();
+                label.text=name=="Rolling Stock"?"Rolling\nStock":name;
+                label.fontSize=13;label.alignment=TextAlignmentOptions.Center;
+                label.rectTransform.anchoredPosition=new Vector2(2,-34);label.rectTransform.sizeDelta=new Vector2(80,32);
+                tabImages[name]=button.GetComponent<UnityEngine.UI.Image>();
+            }
+            Panel("Future tools divider",railContent,18,465,60,1,Palette.Muted);
+            Text("Future tools",railContent,"LATER",8,476,80,24,11,Palette.Muted).alignment=TextAlignmentOptions.Center;
+            foreach(var item in new[]{("Scenics",504f),("Landscaping",560f)})
+            {
+                var button=Button(item.Item1+" reserved",railContent,item.Item1,4,item.Item2,88,46,null,Palette.Ink);
+                button.interactable=false;
+                var label=button.GetComponentInChildren<TMP_Text>();label.fontSize=11;label.color=Palette.Muted;
+                label.alignment=TextAlignmentOptions.Center;label.rectTransform.anchoredPosition=Vector2.zero;label.rectTransform.sizeDelta=new Vector2(88,46);
+            }
+
+            var panel=Panel("Tool flyout",canvas,0,0,PanelWidth,0,Palette.Panel,true).rectTransform;
+            panel.anchorMin=new Vector2(0,0);panel.anchorMax=new Vector2(0,1);
+            panel.offsetMin=new Vector2(RailWidth+8,DockHeight+8);panel.offsetMax=new Vector2(RailWidth+8+PanelWidth,-HeaderHeight-8);
+            toolPanel=panel.gameObject;
+            toolTitle=Text("Tool title",panel,"",14,8,252,28,16,Palette.Muted);
+            Button("Close tool panel",panel,"×",282,4,36,32,CloseToolPanel);
+            for(int i=0;i<names.Length;i++)
+            {
+                string name=names[i];
+                var scroll=ScrollArea(name+" scroll",panel,46);
+                float height=name=="Planning"?800:name=="Rolling Stock"||name=="Power"?690:560;
+                var content=FixedScrollBody(scroll,name+" content",320,height);
+                tabs[name]=scroll.gameObject;
+                switch(name)
+                {
+                    case "Room":BuildRoom(content);break;
+                    case "Board":BuildBoard(content);break;
+                    case "Track":BuildTracks(content);break;
+                    case "Power":BuildPower(content);break;
+                    case "Rolling Stock":BuildStock(content);break;
+                    case "Planning":BuildPlanning(content);break;
+                }
+            }
+            BuildOperatingDock();
+        }
+
+        UnityEngine.UI.ScrollRect ScrollArea(string name,RectTransform parent,float top)
+        {
+            var root=Rect(name,parent,0,0,0,0);root.anchorMin=Vector2.zero;root.anchorMax=Vector2.one;
+            root.offsetMin=Vector2.zero;root.offsetMax=new Vector2(0,-top);
+            var scroll=root.gameObject.AddComponent<UnityEngine.UI.ScrollRect>();
+            scroll.horizontal=false;scroll.movementType=UnityEngine.UI.ScrollRect.MovementType.Clamped;scroll.scrollSensitivity=28;
+            var viewport=Panel("Viewport",root,0,0,0,0,Color.white,true).rectTransform;
+            viewport.anchorMin=Vector2.zero;viewport.anchorMax=Vector2.one;viewport.offsetMin=viewport.offsetMax=Vector2.zero;
+            viewport.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic=false;
+            var content=Rect("Content",viewport,0,0,0,0);content.anchorMax=new Vector2(1,1);
+            var layout=content.gameObject.AddComponent<UnityEngine.UI.VerticalLayoutGroup>();
+            layout.childControlWidth=true;layout.childControlHeight=true;layout.childForceExpandWidth=false;layout.childForceExpandHeight=false;
+            content.gameObject.AddComponent<UnityEngine.UI.ContentSizeFitter>().verticalFit=UnityEngine.UI.ContentSizeFitter.FitMode.PreferredSize;
+            scroll.viewport=viewport;scroll.content=content;return scroll;
+        }
+
+        RectTransform FixedScrollBody(UnityEngine.UI.ScrollRect scroll,string name,float width,float height)
+        {
+            var body=Rect(name,scroll.content,0,0,width,height);
+            var size=body.gameObject.AddComponent<UnityEngine.UI.LayoutElement>();size.preferredWidth=width;size.preferredHeight=height;
+            return body;
+        }
+
+        void DrawToolIcon(Transform parent,int kind)
+        {
+            var icon=Rect("Icon",parent,30,8,24,24);
+            void Line(float x,float y,float w,float h,float angle=0)
+            {var r=Panel("Stroke",icon,x,y,w,h,Palette.Paper).rectTransform;r.localRotation=Quaternion.Euler(0,0,angle);}
+            switch(kind)
+            {
+                case 0:Line(2,11,2,12);Line(20,11,2,12);Line(2,22,20,2);Line(1,11,16,2,42);Line(12,1,16,2,-42);break;
+                case 1:Line(0,5,24,3);Line(2,8,2,14);Line(20,8,2,14);Line(2,16,20,2);break;
+                case 2:Line(5,0,2,24);Line(17,0,2,24);for(int y=3;y<24;y+=6)Line(2,y,20,2);break;
+                case 3:Line(5,3,14,2);Line(5,3,2,9);Line(5,11,14,2);Line(17,11,2,10);Line(5,20,14,2);break;
+                case 4:Line(2,5,20,12);Line(5,19,4,4);Line(16,19,4,4);Line(4,1,9,3);break;
+                case 5:Line(1,4,22,3);Line(1,17,22,3);for(int x=2;x<24;x+=5)Line(x,7,2,5);break;
+            }
+        }
+
+        void ToggleTool(string name)
+        {if(toolPanel.activeSelf&&currentTab==name)CloseToolPanel();else ShowTab(name);}
+        public void CloseToolPanel()
+        {
+            toolPanel.SetActive(false);
+            foreach(var image in tabImages.Values)image.color=Palette.Ink;
+            EventSystem.current?.SetSelectedGameObject(null);
+        }
+
+        void BuildRoom(Transform parent)
+        {
+            Text("Heading",parent,"YOUR WORKSHOP",14,0,292,34,23,Palette.Accent);
+            Text("Room description",parent,"Choose a room",14,42,292,24,15,Palette.Muted);
+            Button("Garage",parent,"Garage · 5000 × 6000 mm",14,76,292,42,()=>sim.SetMessage("Garage selected. Board remains centred in the room."),Palette.Green);
+            Text("Future rooms",parent,"More rooms can be added later.",14,130,292,32,14,Palette.Muted);
+            Button("Templates",parent,"Templates",14,184,292,42,OpenTemplates,Palette.Green);
+            Text("Template help",parent,"Running loops, sidings and shunting layouts. Loading is undoable.",14,238,292,52,14,Palette.Muted);
+            Text("History label",parent,"Undo limit",14,318,110,30,15,Palette.Muted);
+            historyLimit=Input("Undo limit",parent,sim.historyCapacity.ToString(Invariant),130,314,68);
+            Button("Set history limit",parent,"Apply",207,314,99,37,()=>{if(int.TryParse(historyLimit.text,out int n))sim.SetHistoryCapacity(n);else sim.SetMessage("Enter an integer undo limit.");});
+            Text("Fitting shortcut hint",parent,"Use Board to set dimensions and physical track fitting limits.",14,370,292,58,14,Palette.Muted);
+            Button("Room fitting shortcut",parent,"Physical track fitting → Board",14,440,292,36,()=>ShowTab("Board"));
+        }
+
+        void BuildBoard(Transform parent)
+        {
+            Text("Board heading",parent,"HARDWOOD BASEBOARD",14,0,292,34,21,Palette.Accent);
+            Text("Board description",parent,"Authored dimensions / millimetres",14,44,292,26,14,Palette.Muted);
+            Text("Width label",parent,"Width / mm",14,86,140,24,14,Palette.Muted);
+            Text("Depth label",parent,"Depth / mm",166,86,140,24,14,Palette.Muted);
+            width=Input("Width",parent,sim.Layout.widthMm.ToString("R",Invariant),14,116,140);
+            depth=Input("Depth",parent,sim.Layout.depthMm.ToString("R",Invariant),166,116,140);
+            Button("Build board",parent,"Apply board dimensions",14,168,292,40,()=>
+            {if(Number(width.text,out double w)&&Number(depth.text,out double d))sim.ResizeBoard(w,d);else sim.SetMessage("Enter dimensions as millimetres using a decimal point.");},Palette.Green);
+            Text("Fitting heading",parent,"PHYSICAL TRACK FITTING",14,244,292,26,18,Palette.Accent);
+            Text("Joint limit label",parent,"Per joint / mm",14,284,140,24,14,Palette.Muted);
+            Text("Circuit limit label",parent,"Per circuit / mm",166,284,140,24,14,Palette.Muted);
+            jointLimit=Input("Joint fitting limit",parent,"0.25",14,314,140);circuitLimit=Input("Circuit fitting limit",parent,"2",166,314,140);
+            Button("Apply fitting limits",parent,"Apply default fitting limits",14,366,292,36,()=>
+            {if(Number(jointLimit.text,out double joint)&&Number(circuitLimit.text,out double circuit))sim.SetFittingLimits(joint,circuit);else sim.SetMessage("Enter finite fitting limits in millimetres.");});
+            Text("Fitting help",parent,"Limits apply to new fitting proposals. Existing joints retain their adjustments.",14,420,292,58,14,Palette.Muted);
+            ShowFittingLimits();
+        }
+
+        void BuildOperatingDock()
+        {
+            var dock=Panel("Operating dock",canvas,0,0,0,DockHeight,Palette.Ink,true).rectTransform;
+            dock.anchorMin=Vector2.zero;dock.anchorMax=new Vector2(1,0);dock.pivot=Vector2.zero;dock.anchoredPosition=Vector2.zero;
+            Panel("Dock rule",dock,0,0,1920,2,Palette.Green);
+            var control=Rect("Active controller",dock,18,12,700,116);
+            controllerName=Text("Controller name",control,"",0,0,410,24,17,Palette.Accent);
+            nextControllerButton=Button("Next controller",control,"Next [Tab]",430,0,122,28,sim.NextController);
+            feeder=Text("Feeder status",control,"",0,29,552,32,13,Palette.Muted);
+            left=Button("Left",control,"Left [A]",0,66,105,34,()=>SetDirection(TravelDirection.Left)).GetComponent<UnityEngine.UI.Image>();
+            off=Button("Off",control,"Off [Space]",113,66,124,34,()=>SetDirection(TravelDirection.Off)).GetComponent<UnityEngine.UI.Image>();
+            right=Button("Right",control,"Right [D]",245,66,110,34,()=>SetDirection(TravelDirection.Right)).GetComponent<UnityEngine.UI.Image>();
+            percent=Text("Throttle value",control,"0%",380,60,116,42,30,Palette.Accent);
+            var face=Panel("Rotary throttle",control,574,0,108,108,Palette.Panel,true);
+            dial=face.gameObject.AddComponent<RotaryDial>();
+            for(int i=0;i<=18;i++)
+            {
+                double a=(-135+i*15)*Math.PI/180;
+                var tick=Panel("Dial tick",face.transform,0,0,2,6,i==0||i==18?Palette.Accent:Palette.Muted).rectTransform;
+                tick.anchorMin=tick.anchorMax=tick.pivot=new Vector2(0.5f,0.5f);
+                tick.anchoredPosition=new Vector2((float)(Math.Sin(a)*46),(float)(Math.Cos(a)*46));tick.localRotation=Quaternion.Euler(0,0,(float)(-a*180/Math.PI));
+            }
+            var pointer=Rect("Dial pointer pivot",face.transform,0,0,1,1);pointer.anchorMin=pointer.anchorMax=pointer.pivot=new Vector2(0.5f,0.5f);pointer.anchoredPosition=Vector2.zero;
+            // The unrotated pointer faces the upper midpoint of the notched arc.
+            var needle=Panel("Pointer",pointer,0,0,4,30,Palette.Accent).rectTransform;
+            needle.anchorMin=needle.anchorMax=new Vector2(0.5f,0.5f);needle.pivot=new Vector2(0.5f,0);
+            needle.anchoredPosition=new Vector2(0,8);
+            dial.pointer=pointer;dial.started=sim.BeginDialEdit;dial.changed=sim.SetThrottle;dial.ended=sim.EndDialEdit;
+            telemetry=Text("Electrical telemetry",control,"",0,107,685,20,12,Palette.Muted);
+
+            Panel("Point divider",dock,738,14,1,116,Palette.Panel);
+            var points=Rect("Point operation",dock,760,12,420,116);
+            Text("Points heading",points,"POINT STATUS",0,0,420,22,15,Palette.Accent);
+            pointSwitchButton=Button("Switch selected point",points,"Select a point to switch [U]",0,30,420,32,sim.ToggleSelectedSwitches);
+            pointPower=Text("Point power status",points,"",0,72,420,54,13,Palette.Muted);
+
+            Panel("View divider",dock,1204,14,1,116,Palette.Panel);
+            var views=Rect("View controls",dock,1226,12,676,116);
+            modeText=Text("View name",views,"",0,0,660,22,15,Palette.Accent);
+            var labels=new[]{"Physical","Connections","Conduction"};
+            for(int i=0;i<labels.Length;i++){int mode=i;viewButtons[i]=Button("View "+labels[i],views,labels[i],i*166,30,158,32,()=>sim.SetView(mode)).GetComponent<UnityEngine.UI.Image>();}
+            Button("Top view",views,"Top [T]",0,72,126,32,sim.ToggleTopView);
+            Button("Reset camera",views,"Reset [Home]",134,72,164,32,sim.ResetCamera);
+            Button("Zoom in",views,"Zoom +",306,72,94,32,()=>sim.ApplyZoom(24));
+            Button("Zoom out",views,"Zoom −",408,72,94,32,()=>sim.ApplyZoom(-24));
+            Text("Camera help",views,"RMB orbit · MMB pan · wheel zoom",0,109,660,20,12,Palette.Muted);
+            status=Text("Status",dock,"",18,143,1878,26,14,Palette.Accent);
+        }
+
+        void RefreshDesktopShell()
+        {
+            float width=canvas.rect.width,height=canvas.rect.height;
+            float left=toolPanel.activeSelf?RailWidth+PanelWidth+16:RailWidth+8;
+            sim.SetWorkspaceViewport(new Rect(left/width,DockHeight/height,(width-left)/width,Mathf.Max(1,height-DockHeight-HeaderHeight)/height));
+            for(int i=0;i<viewButtons.Length;i++)viewButtons[i].color=sim.ViewMode==i?Palette.Green:Palette.Panel;
+            nextControllerButton.interactable=sim.Session.controllers.Count>1;
+        }
+    }
+}

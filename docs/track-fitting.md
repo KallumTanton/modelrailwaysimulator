@@ -12,7 +12,7 @@ The prototype `TrackFittingProfile` defaults are:
 | `maximumCircuitAdjustmentMm` | 2 mm | Sum of adjustments over the connected physical circuit, counting each reciprocal joint once. |
 | `eligible` | true | Both components must allow adjustment at a joint. Exact connections remain possible when fitting is disabled. |
 
-**Room > Physical Track Fitting** exposes both default limits. Changes are undoable and saved with the layout. Reducing a limit below an existing fit is rejected; it does not silently move or disconnect existing work. Zero disables the corresponding adjustment allowance. Templates retain the current fitting settings.
+**Board > Physical Track Fitting** exposes both default limits, with a shortcut from Room. Changes are undoable and saved with the layout. Reducing a limit below an existing fit is rejected; it does not silently move or disconnect existing work. Zero disables the corresponding adjustment allowance. Templates retain the current fitting settings.
 
 These are physical millimetres, independent of scale ratio, gauge, renderer units or manufacturer. They are prototype allowances, not measured product specifications. Track compatibility is still checked by the existing connection layer; fitting does not make incompatible gauges connect.
 

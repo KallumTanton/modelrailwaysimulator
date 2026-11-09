@@ -6,7 +6,9 @@ A Unity 3D model railway planning and analogue running prototype, with circuit e
 
 Open **Assets/Railway/Scenes/Garage.unity** and press **Play**.
 
-The saved camera and workshop preview also render while Play is stopped. Play creates the interactive workshop. On the Room tab choose Garage and enter board width/depth in **millimetres**. The 12 mm hardwood top sits on four 1000 mm corner legs at the room centre.
+The saved camera and workshop preview also render while Play is stopped. Play creates the interactive workshop. Choose Garage under **Room**, then enter board width/depth in **Board**, in **millimetres**. The 12 mm hardwood top sits on four 1000 mm corner legs at the room centre.
+
+The desktop UI has a compact left icon rail: **Room, Board, Track, Power, Rolling Stock, Planning**. Click a tool to open its panel; click it again or use **×** to close it and enlarge the workspace. Panels scroll in shorter windows. Scenics and Landscaping are inactive future slots. The bottom dock always shows the active controller, rotary throttle, selected point status, view modes and camera controls. **Next [Tab]** cycles controllers; **Top**, **Reset** and **Zoom ±** complement the existing camera shortcuts. Save/load/export and undo/redo remain in the header. See [desktop UI notes and validation](docs/desktop-ui.md).
 
 For a quick demonstration, choose **Room → Templates → Starter Circle**. This places eight Radius 2 double curves, one controller and one locomotive. Choose Right and increase the dial to run. The modal also offers the existing shunting oval and turnout junction, plus three new loops with sidings. See [all six templates](docs/templates.md).
 
@@ -15,7 +17,7 @@ For a quick demonstration, choose **Room → Templates → Starter Circle**. Thi
 - Drag a catalogue item onto the board and release. You can also click an item and click/release at its destination.
 - **Continuous laying:** click a free endpoint in Track, choose a part, then click the board or press **Enter** repeatedly. **F** reverses/cycles entry ports; **C** chooses branch continuation independently of the operational point. **Esc** exits while keeping committed pieces. **E** toggles extension mode. Each placement is undoable.
 - Search catalogue labels/dimensions, page through matching parts, or select **Recent**. New parts include 38/670 mm straights and R572 curves at 22.5/45 degrees.
-- **Planning:** the Plan tab measures between two board points, snapping within 25 mm to track endpoints and board edges. Measurements follow moved track, appear in the workshop, and can be renamed or removed. Advisory centreline/edge clearances and an inventory/report CSV are available there. Version 6 saves planning annotations and thresholds; versions 1–5 still load.
+- **Planning:** the Planning panel measures between two board points, snapping within 25 mm to track endpoints and board edges. Measurements follow moved track, appear in the workshop, and can be renamed or removed. Advisory centreline/edge clearances and an inventory/report CSV are available there. Version 6 saves planning annotations and thresholds; versions 1–5 still load.
 - Both new-track placement modes preview exact/fitted/rejected joints without changing the layout. **G** toggles intentionally disconnected placement. [Construction Experience 2.0](docs/construction-experience.md) describes controls, validation and tests.
 - Filter the Track catalogue with **Straight / Curve / Point**. Turnouts include small and large sizes in both hands, using the current OO planning system.
 - **Q / R** rotate a track preview by 22.5°. Bring an endpoint within 25 mm of a free compatible endpoint, then release. All final endpoints are checked, so the last piece closes a loop.
@@ -40,7 +42,7 @@ For a quick demonstration, choose **Room → Templates → Starter Circle**. Thi
 
 Default bindings are shared by controllers and act on the active one. The configuration object is separate from controller/electrical data.
 
-For the shunting example, choose **Room → Templates → Shunting Oval**, also available through the Stock tab's Templates shortcut. It creates a closed oval, loco, both wagons, controller and a lowered ramp under the first coupling. Select the ramp and press U while stopped, then D and increase throttle to pull the locomotive away. Lower the ramp and reverse to re-couple. The normal 1800 × 1200 mm board fits it.
+For the shunting example, choose **Room → Templates → Shunting Oval**, also available through the Rolling Stock panel's Templates shortcut. It creates a closed oval, loco, both wagons, controller and a lowered ramp under the first coupling. Select the ramp and press U while stopped, then D and increase throttle to pull the locomotive away. Lower the ramp and reverse to re-couple. The normal 1800 × 1200 mm board fits it.
 
 For points, choose **Room → Templates → Turnout Junction**. It connects all three legs of a small RH turnout, with a train and controller on the approach. Choose the route with U before running. The three siding-loop templates test small RH, small LH and large LH/RH turnouts in closed running circuits. A wrongly set trailing route blocks the train instead of derailing it.
 
@@ -123,4 +125,4 @@ Read **AGENTS.md** before editing. Git uses branch `main`, with [the project rep
 
 ### Physical track fitting
 
-Small nominal loop mismatches can be distributed across eligible joints, with configurable defaults of **0.25 mm per joint** and **2 mm per connected circuit**. Change the defaults in **Room > Physical Track Fitting**. Authored track dimensions remain unchanged; fitted joint geometry and profiles persist in version 5 layouts, with versions 1–4 still loadable. See [the fitting documentation](docs/track-fitting.md).
+Small nominal loop mismatches can be distributed across eligible joints, with configurable defaults of **0.25 mm per joint** and **2 mm per connected circuit**. Change the defaults in **Board > Physical Track Fitting**, also linked from Room. Authored track dimensions remain unchanged; fitted joint geometry and profiles persist in version 5 layouts, with versions 1–4 still loadable. See [the fitting documentation](docs/track-fitting.md).

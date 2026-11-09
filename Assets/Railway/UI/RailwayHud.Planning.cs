@@ -9,7 +9,7 @@ namespace ModelRailway
         TMP_Text planningMeasurements,planningFindings;
         TMP_InputField trackClearance,edgeClearance;
         Transform planningRows;string planningRowsKey;
-        public bool PlanningTabOpen=>currentTab=="Plan";
+        public bool PlanningTabOpen=>toolPanel!=null && toolPanel.activeSelf && currentTab=="Planning";
         void BuildPlanning(Transform parent)
         {
             Text("Planning heading",parent,"LAYOUT PLANNING",14,0,292,32,22,Palette.Accent);

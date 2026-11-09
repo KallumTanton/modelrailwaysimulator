@@ -13,7 +13,9 @@ namespace ModelRailway
         float lastAngle;
         float Angle(PointerEventData e)
         {
-            RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)transform,e.position,e.pressEventCamera,out var p);
+            var rect=(RectTransform)transform;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(rect,e.position,e.pressEventCamera,out var p);
+            p-=rect.rect.center;
             return Mathf.Atan2(p.x,p.y)*Mathf.Rad2Deg;
         }
         public void SetValue(double value){Value=Math.Clamp(value,0,1);if(pointer)pointer.localRotation=Quaternion.Euler(0,0,(float)(135-270*Value));}

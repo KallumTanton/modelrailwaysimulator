@@ -10,7 +10,7 @@ namespace ModelRailway
         TMP_Text cataloguePage, constructionHelp;
         UnityEngine.UI.Button recentButton, extendButton, freeButton, branchButton, entryButton;
         int page; bool recentOnly;
-        public bool TrackTabOpen => currentTab == "Track";
+        public bool TrackTabOpen => toolPanel!=null && toolPanel.activeSelf && currentTab == "Track";
         void BuildTracks(Transform parent)
         {
             Text("Heading",parent,"TRACK CATALOGUE",14,0,292,30,23,Palette.Accent);
@@ -36,13 +36,10 @@ namespace ModelRailway
             branchButton=Button("Branch continuation",parent,"Branch [C]",162,284,144,28,sim.ToggleConstructionBranch);branchButton.GetComponentInChildren<TMP_Text>().fontSize=13;
             freeButton=Button("Disconnected placement",parent,"Connections on [G]",14,316,292,26,sim.ToggleDisconnectedPlacement);
             constructionHelp=Text("Construction help",parent,"",14,346,292,30,13,Palette.Muted);
-            pointSwitchButton=Button("Switch selected point",parent,"Select a point to switch [U]",14,380,292,28,sim.ToggleSelectedSwitches);
-            pointSwitchButton.GetComponentInChildren<TMP_Text>().fontSize=13;
-            pointPower=Text("Point power status",parent,"",14,412,292,34,11,Palette.Muted);
-            selection=Text("Selected track",parent,"EXACT POSE / no selection",14,450,292,20,14,Palette.Accent);
-            Text("Pose labels",parent,"X / mm            Z / mm           Yaw / deg",14,472,292,14,12,Palette.Muted);
-            poseX=Input("X mm",parent,"0",14,490,92);poseZ=Input("Z mm",parent,"0",112,490,92);poseYaw=Input("Yaw degrees",parent,"0",210,490,96);
-            Button("Apply exact pose",parent,"Apply exact pose",14,531,292,30,()=>
+            selection=Text("Selected track",parent,"EXACT POSE / no selection",14,394,292,20,14,Palette.Accent);
+            Text("Pose labels",parent,"X / mm            Z / mm           Yaw / deg",14,422,292,14,12,Palette.Muted);
+            poseX=Input("X mm",parent,"0",14,444,92);poseZ=Input("Z mm",parent,"0",112,444,92);poseYaw=Input("Yaw degrees",parent,"0",210,444,96);
+            Button("Apply exact pose",parent,"Apply exact pose",14,489,292,30,()=>
             {if(Number(poseX.text,out double x)&&Number(poseZ.text,out double z)&&Number(poseYaw.text,out double yaw))sim.ApplyPose(x,z,yaw);else sim.SetMessage("Enter finite decimal measurements.");});
             RefreshCatalogue();
         }
