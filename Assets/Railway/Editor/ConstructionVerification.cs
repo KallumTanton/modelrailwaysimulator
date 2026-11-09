@@ -73,6 +73,17 @@ namespace ModelRailway.Editor
                 Lay(c,s,h,"s38");Lay(c,s,h);Check(c.Selected.id=="s38"&&h.UndoCount==3,"repeated selected short straight");
                 string before=LayoutPersistence.Serialize(s);c.Preview(s);c.Exit();Check(LayoutPersistence.Serialize(s)==before&&h.UndoCount==3,"preview cancellation no edit");
             }
+            for(int entry=0;entry<3;entry++)
+            {
+                var s=Session();var seed=s.layout.tracks[0];var c=new ConstructionCoordinator();var h=new LayoutHistory();
+                Check(c.Begin(s.layout,new EndpointReference(seed.id,1)),"choose endpoint for turnout continuation entry "+entry);
+                c.Select(RailwayCatalogue.Track("p-small-v2-r"));for(int i=0;i<entry;i++)c.CycleEntry();
+                var point=Lay(c,s,h).preview;int initial=c.Endpoint.Value.port;
+                Check(c.ToggleContinuation(s.layout),"switch continuation after turnout entry "+entry);
+                int alternate=c.Endpoint.Value.port;
+                Check(alternate!=initial&&!point.links[alternate].HasValue,"choose alternate free turnout port after entry "+entry);
+                Check(c.ToggleContinuation(s.layout)&&c.Endpoint.Value.port==initial,"toggle back to original continuation after entry "+entry);
+            }
             foreach(string id in new[]{"r4-22","r4-45"})
             {
                 var s=Session(id);var c=new ConstructionCoordinator();var h=new LayoutHistory{Capacity=30};c.Begin(s.layout,new EndpointReference(s.layout.tracks[0].id,1));c.Select(RailwayCatalogue.Track(id));

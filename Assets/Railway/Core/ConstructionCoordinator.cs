@@ -45,9 +45,14 @@ namespace ModelRailway
             var point = layout.tracks.Find(t => t.id == lastPointId);
             if (point != null && point.spec.IsPoint)
             {
-                int port = Endpoint.HasValue && Endpoint.Value.port == 1 ? 2 : 1;
-                if (point.links[port].HasValue) return false;
-                Endpoint = new EndpointReference(point.id, port); BranchContinuation = port == 2; ResetPreview(); return true;
+                int current = Endpoint.HasValue && Endpoint.Value.trackId == point.id ? Endpoint.Value.port : -1;
+                for (int offset = 1; offset < point.links.Length; offset++)
+                {
+                    int port = (Math.Max(0, current) + offset) % point.links.Length;
+                    if (port == current || point.links[port].HasValue) continue;
+                    Endpoint = new EndpointReference(point.id, port); BranchContinuation = port == 2; ResetPreview(); return true;
+                }
+                return false;
             }
             if (Selected == null || !Selected.IsPoint) return false;
             BranchContinuation = !BranchContinuation; ResetPreview(); return true;
