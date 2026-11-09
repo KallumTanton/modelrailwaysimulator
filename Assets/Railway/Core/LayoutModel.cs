@@ -196,6 +196,8 @@ namespace ModelRailway
     public sealed class LayoutModel
     {
         public double widthMm = 1800, depthMm = 1200;
+        public double trackClearanceThresholdMm = 40, edgeClearanceThresholdMm = 25;
+        public readonly List<MeasurementAnnotation> measurements = new List<MeasurementAnnotation>();
         public TrackFittingSettings fitting = new TrackFittingSettings();
         public TrackFittingResult lastFitting;
         internal LayoutSession session;

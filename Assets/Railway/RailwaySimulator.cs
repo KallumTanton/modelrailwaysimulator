@@ -124,7 +124,8 @@ namespace ModelRailway
                 UpdateCamera();
                 if(!HasPlacement&&mouse.leftButton.wasPressedThisFrame&&!ui&&!typing)
                 {
-                    if(Construction.Active){if(!PickFreeEndpoint())PlaceConstruction();}
+                    if(PlanningMode)PlanningClick();
+                    else if(Construction.Active){if(!PickFreeEndpoint())PlaceConstruction();}
                     else if(connecting||keyboard.ctrlKey.isPressed||!hud.TrackTabOpen||!PickFreeEndpoint())Pick(keyboard.ctrlKey.isPressed);
                 }
                 if(!Construction.Active&&pendingDrag!=null&&mouse.leftButton.isPressed&&!ui&&Vector2.Distance(pointerStart,mouse.position.ReadValue())>5)StartObjectDrag();
@@ -158,6 +159,7 @@ namespace ModelRailway
             if(trackPreview)trackPreview.Present(ViewMode,true,valid,true);
             if(controllerPreview)controllerPreview.Present(true);
             PresentConstruction();
+            PresentPlanning();
         }
         void SyncViews()
         {

@@ -88,14 +88,15 @@ namespace ModelRailway
             var sidebar=Panel("Catalogue sidebar",canvas,18,88,320,704,Palette.Panel,true);
             sidebar.rectTransform.anchorMin=new Vector2(0,0);sidebar.rectTransform.anchorMax=new Vector2(0,1);
             sidebar.rectTransform.offsetMin=new Vector2(18,100);sidebar.rectTransform.offsetMax=new Vector2(338,-88);
-            var names=new[]{"Room","Track","Power","Stock"};
+            var names=new[]{"Room","Track","Power","Stock","Plan"};
             for(int i=0;i<names.Length;i++)
             {
-                string name=names[i];var b=Button(name+" tab",sidebar.transform,name,8+i*78,8,74,38,()=>ShowTab(name));
+                string name=names[i];var b=Button(name+" tab",sidebar.transform,name,8+i*62,8,58,38,()=>ShowTab(name));
                 tabImages[name]=b.GetComponent<UnityEngine.UI.Image>();
                 var content=Rect(name+" content",sidebar.transform,0,57,320,680);tabs[name]=content.gameObject;
             }
             BuildRoom(tabs["Room"].transform);BuildTracks(tabs["Track"].transform);BuildPower(tabs["Power"].transform);BuildStock(tabs["Stock"].transform);
+            BuildPlanning(tabs["Plan"].transform);
             var control=Panel("Active controller",canvas,0,0,310,310,Palette.Ink,true);
             control.rectTransform.anchorMin=control.rectTransform.anchorMax=new Vector2(1,0);control.rectTransform.pivot=new Vector2(1,0);control.rectTransform.anchoredPosition=new Vector2(-20,100);
             controllerName=Text("Controller name",control.transform,"NO CONTROLLER",18,12,275,27,18,Palette.Accent);
@@ -239,6 +240,7 @@ namespace ModelRailway
         public void Refresh()
         {
             RefreshConstructionControls();
+            RefreshPlanning();
             modeText.text=sim.ViewMode==0?"WORKSHOP / physical view":sim.ViewMode==1?"ABSTRACT / track connections":"ABSTRACT / electrical conduction";
             int joins=0;foreach(var t in sim.Layout.tracks)foreach(var l in t.links)if(l.HasValue)joins++;
             overview.text=sim.Layout.tracks.Count+" track · "+sim.Session.Stock.Count()+" stock · "+sim.SelectedIds.Count+" selected | Undo "+sim.History.UndoCount+" / Redo "+sim.History.RedoCount;

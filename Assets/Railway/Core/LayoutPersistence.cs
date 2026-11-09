@@ -22,7 +22,7 @@ namespace ModelRailway
     }
     public static partial class LayoutPersistence
     {
-        const int Version = 5;
+        const int Version = 6;
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         static string N(double value)
         {
@@ -34,7 +34,7 @@ namespace ModelRailway
         public static string Serialize(LayoutSession session)
         {
             var b = new StringBuilder();
-            b.Append("{\"version\":5,\"units\":\"mm\",\"room\":\"garage\",\"widthMm\":").Append(N(session.layout.widthMm))
+            b.Append("{\"version\":6,\"units\":\"mm\",\"room\":\"garage\",\"widthMm\":").Append(N(session.layout.widthMm))
              .Append(",\"depthMm\":").Append(N(session.layout.depthMm)).Append(",\"boardThicknessMm\":12,\"legHeightMm\":1000,\"tracks\":[");
             bool comma = false;
             foreach (var t in session.layout.tracks)
@@ -102,8 +102,17 @@ namespace ModelRailway
                 b.Append("{\"a\":").Append(Q(link.a.id)).Append(",\"endA\":").Append(link.endA)
                  .Append(",\"b\":").Append(Q(link.b.id)).Append(",\"endB\":").Append(link.endB).Append(",\"tension\":").Append(link.tension?"true":"false").Append('}');
             }
+            b.Append("],\"diagnostics\":{\"trackThresholdMm\":").Append(N(session.layout.trackClearanceThresholdMm)).Append(",\"edgeThresholdMm\":").Append(N(session.layout.edgeClearanceThresholdMm)).Append("},\"measurements\":[");
+            comma=false; foreach(var m in session.layout.measurements)
+            {
+                if(comma)b.Append(','); comma=true;
+                b.Append("{\"id\":").Append(Q(m.id)).Append(",\"label\":").Append(Q(m.label));
+                WriteAnchorFields(b,m.a,"a"); WriteAnchorFields(b,m.b,"b"); b.Append('}');
+            }
             return b.Append("]}").ToString();
         }
+        static void WriteAnchorFields(StringBuilder b,MeasurementAnchor a,string p)
+        { b.Append(",\"").Append(p).Append("Track\":").Append(Q(a.trackId??"" )).Append(",\"").Append(p).Append("Route\":").Append(a.route).Append(",\"").Append(p).Append("DistanceMm\":").Append(N(a.distanceMm)).Append(",\"").Append(p).Append("Xmm\":").Append(N(a.point.x)).Append(",\"").Append(p).Append("Zmm\":").Append(N(a.point.z)); }
 
         static void WriteStock(StringBuilder b,RollingStockModel stock)
         {
@@ -119,7 +128,9 @@ namespace ModelRailway
             b.Append("]}");
         }
 
-        public class Document { public FittingSettingsRecord fitting; public int version; public string units, room; public double widthMm, depthMm, boardThicknessMm, legHeightMm; public TrackRecord[] tracks; public ControllerRecord[] controllers; public LocoRecord[] locomotives, wagons; public RampRecord[] ramps; public CouplingRecord[] couplings; }
+        public class Document { public FittingSettingsRecord fitting; public int version; public string units, room; public double widthMm, depthMm, boardThicknessMm, legHeightMm; public TrackRecord[] tracks; public ControllerRecord[] controllers; public LocoRecord[] locomotives, wagons; public RampRecord[] ramps; public CouplingRecord[] couplings; public MeasurementRecord[] measurements; public DiagnosticRecord diagnostics; }
+        public class MeasurementRecord { public string id,label,aTrack,bTrack; public int aRoute,bRoute; public double aDistanceMm,bDistanceMm,aXmm,aZmm,bXmm,bZmm; }
+        public class DiagnosticRecord { public double trackThresholdMm,edgeThresholdMm; }
         public class TrackRecord { public TrackFittingProfile fittingOverride; public double[] jointAdjustmentsMm; public string trackSystemId, catalogueId; public string id, specId, scaleId, link0, link1,link2,frogType,geometryId; public double gaugeMm, straightMm, radiusMm, angleDegrees, xMm, zMm, yawRadians,toeLeadMm,heelOffsetMm,branchTailMm; public int end0, end1,end2,hand,selectedRoute; }
         public class ControllerRecord { public string id, feeder; public double xMm, zMm, throttle; public int polarity, direction; }
         public class LocoRecord { public string id, kind, scaleId, track; public double distanceMm,speedMmPerSecond; public int forward,route; public BogieRecord[] bogies; }
@@ -137,6 +148,13 @@ namespace ModelRailway
             Require(d.boardThicknessMm == 12 && d.legHeightMm == 1000, "Unsupported board construction.");
             Require(d.tracks != null && d.tracks.Length <= 5000, "Invalid track collection.");
             var session = new LayoutSession(); session.layout.widthMm = d.widthMm; session.layout.depthMm = d.depthMm;
+            if(d.version>=6)
+            {
+                if(d.diagnostics!=null){Require(Finite(d.diagnostics.trackThresholdMm)&&d.diagnostics.trackThresholdMm>=0&&Finite(d.diagnostics.edgeThresholdMm)&&d.diagnostics.edgeThresholdMm>=0,"Invalid planning thresholds.");session.layout.trackClearanceThresholdMm=d.diagnostics.trackThresholdMm;session.layout.edgeClearanceThresholdMm=d.diagnostics.edgeThresholdMm;}
+                foreach(var m in d.measurements??Array.Empty<MeasurementRecord>()) session.layout.measurements.Add(new MeasurementAnnotation { id=m.id,label=m.label,
+                    a=new MeasurementAnchor { trackId=m.aTrack,route=m.aRoute,distanceMm=m.aDistanceMm,point=new MmPoint(m.aXmm,m.aZmm) },
+                    b=new MeasurementAnchor { trackId=m.bTrack,route=m.bRoute,distanceMm=m.bDistanceMm,point=new MmPoint(m.bXmm,m.bZmm) } });
+            }
             if (d.version >= 5) session.layout.fitting = ReadFittingSettings(d.fitting);
             var map = new Dictionary<string, TrackModel>();
             foreach (var r in d.tracks)
