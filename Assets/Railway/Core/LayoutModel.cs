@@ -108,6 +108,10 @@ namespace ModelRailway
         public static readonly List<ScaleDefinition> Scales = new List<ScaleDefinition> { OO };
         public static readonly List<TrackDefinition> Tracks = new List<TrackDefinition>
         {
+            new TrackDefinition("s38", "Short Straight", 38),
+            new TrackDefinition("s670", "Long Straight", 670),
+            new TrackDefinition("r4-22", "Radius 4 Single Curve", 0, 572, 22.5),
+            new TrackDefinition("r4-45", "Radius 4 Double Curve", 0, 572, 45),
             new TrackDefinition("s168", "Single Straight", 168),
             new TrackDefinition("s335", "Double Straight", 335),
             new TrackDefinition("r1-22", "Radius 1 Single Curve", 0, 371, 22.5),

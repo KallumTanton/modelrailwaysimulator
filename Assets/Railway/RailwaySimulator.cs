@@ -86,6 +86,14 @@ namespace ModelRailway
                     if(keyboard[keys.delete].wasPressedThisFrame)DeleteSelected();
                     if(!ctrl)
                     {
+                        if(keyboard[Key.E].wasPressedThisFrame)ToggleConstruction();
+                        if(keyboard[Key.G].wasPressedThisFrame)ToggleDisconnectedPlacement();
+                        if(Construction.Active)
+                        {
+                            if(keyboard[Key.F].wasPressedThisFrame)FlipConstruction();
+                            if(keyboard[Key.C].wasPressedThisFrame)ToggleConstructionBranch();
+                            if(keyboard[Key.Enter].wasPressedThisFrame)PlaceConstruction();
+                        }
                         if(keyboard[keys.nextController].wasPressedThisFrame&&Session.controllers.Count>0){EndControlEdit();activeController=(activeController+1)%Session.controllers.Count;}
                         if(keyboard[keys.left].wasPressedThisFrame)SetDirection(TravelDirection.Left);
                         if(keyboard[keys.off].wasPressedThisFrame)SetDirection(TravelDirection.Off);
@@ -114,8 +122,12 @@ namespace ModelRailway
                     ApplyZoom(mouse.scroll.ReadValue().y);
                 }
                 UpdateCamera();
-                if(!HasPlacement&&mouse.leftButton.wasPressedThisFrame&&!ui&&!typing)Pick(keyboard.ctrlKey.isPressed);
-                if(pendingDrag!=null&&mouse.leftButton.isPressed&&!ui&&Vector2.Distance(pointerStart,mouse.position.ReadValue())>5)StartObjectDrag();
+                if(!HasPlacement&&mouse.leftButton.wasPressedThisFrame&&!ui&&!typing)
+                {
+                    if(Construction.Active){if(!PickFreeEndpoint())PlaceConstruction();}
+                    else if(connecting||keyboard.ctrlKey.isPressed||!hud.TrackTabOpen||!PickFreeEndpoint())Pick(keyboard.ctrlKey.isPressed);
+                }
+                if(!Construction.Active&&pendingDrag!=null&&mouse.leftButton.isPressed&&!ui&&Vector2.Distance(pointerStart,mouse.position.ReadValue())>5)StartObjectDrag();
                 if(HasPlacement)
                 {
                     if(PointerBoard(out var point))UpdatePlacement(point);
@@ -124,7 +136,7 @@ namespace ModelRailway
                 if(mouse.leftButton.wasReleasedThisFrame)pendingDrag=null;
             }
             electrical.Solve(Layout,Session.controllers,Session.locomotives);
-            if(!HasPlacement)coupling.Tick(Session,dt);
+            if(!HasPlacement&&!Construction.Active)coupling.Tick(Session,dt);
             Present(dt);hud.Refresh();
         }
         public void ApplyZoom(float scroll){if(scroll!=0)cameraDistance=Mathf.Clamp(cameraDistance*Mathf.Exp(-scroll*zoomSensitivity),0.22f,12);}
@@ -145,6 +157,7 @@ namespace ModelRailway
             foreach(var v in rampViews.Values)if(v.Model!=heldRamp)v.Present(selected.Contains(v.Model.id));
             if(trackPreview)trackPreview.Present(ViewMode,true,valid,true);
             if(controllerPreview)controllerPreview.Present(true);
+            PresentConstruction();
         }
         void SyncViews()
         {

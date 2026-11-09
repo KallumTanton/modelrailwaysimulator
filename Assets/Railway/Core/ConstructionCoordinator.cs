@@ -1,0 +1,84 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace ModelRailway
+{
+    public sealed class TrackCatalogueSelection
+    {
+        readonly List<string> recent = new List<string>();
+        public IReadOnlyList<string> Recent => recent;
+        public void Used(TrackDefinition spec) { recent.Remove(spec.id); recent.Insert(0, spec.id); if (recent.Count > 6) recent.RemoveAt(6); }
+        public IEnumerable<TrackDefinition> Search(string category, string query, bool recentOnly)
+        {
+            IEnumerable<TrackDefinition> source = recentOnly ? recent.Select(RailwayCatalogue.Track).Where(t => t != null) : RailwayCatalogue.Tracks;
+            var terms = (query ?? "").Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            return source.Where(t => t.Category == category && terms.All(term =>
+                (t.label + " " + t.Dimensions + " " + t.straightMm.ToString("R", CultureInfo.InvariantCulture) + " " + t.radiusMm.ToString("R", CultureInfo.InvariantCulture) + " " + t.angleDegrees.ToString("R", CultureInfo.InvariantCulture)).IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0));
+        }
+    }
+    // Construction intent is transient: it never owns the turnout's operational selectedRoute.
+    public sealed class ConstructionCoordinator
+    {
+        public bool Active { get; private set; }
+        public EndpointReference? Endpoint { get; private set; }
+        public TrackDefinition Selected { get; private set; }
+        public int EntryPort { get; private set; }
+        public bool BranchContinuation { get; private set; }
+        public PlacementAssessment Assessment { get; private set; }
+        public TrackModel Candidate { get; private set; }
+        public readonly TrackCatalogueSelection Catalogue = new TrackCatalogueSelection();
+        string lastPointId, cachedState, cachedPose;
+        public void Start() { Active = true; Endpoint = null; ResetPreview(); }
+        public bool Begin(LayoutModel layout, EndpointReference endpoint)
+        {
+            var end = endpoint.Resolve(layout);
+            if (!end.HasValue || end.Value.track.links[end.Value.end].HasValue) return false;
+            Active = true; Endpoint = endpoint; lastPointId = null; BranchContinuation = false; ResetPreview(); return true;
+        }
+        public void Exit() { Active = false; Endpoint = null; lastPointId = null; ResetPreview(); }
+        public void Select(TrackDefinition spec) { Selected = spec; EntryPort = 0; BranchContinuation = false; ResetPreview(); }
+        public void CycleEntry() { if (Selected == null) return; EntryPort = (EntryPort + 1) % Selected.EndCount; ResetPreview(); }
+        public bool ToggleContinuation(LayoutModel layout)
+        {
+            var point = layout.tracks.Find(t => t.id == lastPointId);
+            if (point != null && point.spec.IsPoint)
+            {
+                int port = Endpoint.HasValue && Endpoint.Value.port == 1 ? 2 : 1;
+                if (point.links[port].HasValue) return false;
+                Endpoint = new EndpointReference(point.id, port); BranchContinuation = port == 2; ResetPreview(); return true;
+            }
+            if (Selected == null || !Selected.IsPoint) return false;
+            BranchContinuation = !BranchContinuation; ResetPreview(); return true;
+        }
+        void ResetPreview() { Candidate = null; Assessment = null; cachedState = cachedPose = null; }
+        public PlacementAssessment Preview(LayoutSession session)
+        {
+            if (!Active || !Endpoint.HasValue || Selected == null) return Assessment = null;
+            var target = Endpoint.Value.Resolve(session.layout);
+            if (!target.HasValue || target.Value.track.links[target.Value.end].HasValue)
+            { Endpoint = null; ResetPreview(); return null; }
+            if (Candidate == null) Candidate = new TrackModel(Selected, default);
+            var local = Selected.EndOutward(EntryPort); var desired = target.Value.Outward * -1;
+            Candidate.yawRadians = Math.Atan2(desired.x, desired.z) - Math.Atan2(local.x, local.z);
+            Candidate.origin = target.Value.Position - Selected.EndPoint(EntryPort).Rotate(Candidate.yawRadians);
+            string state = LayoutPersistence.Serialize(session), pose = Candidate.origin.ToString() + ":" + Candidate.yawRadians.ToString("R", CultureInfo.InvariantCulture);
+            if (Assessment == null || state != cachedState || pose != cachedPose)
+            { Assessment = PlacementValidation.Evaluate(session, Candidate, Endpoint, EntryPort); cachedState = state; cachedPose = pose; }
+            return Assessment;
+        }
+        public PlacementAssessment Place(LayoutSession session, LayoutHistory history)
+        {
+            var preview = Preview(session); if (preview == null || !preview.Allowed) return preview;
+            string before = LayoutPersistence.Serialize(session);
+            var placed = Candidate; var result = PlacementValidation.Commit(session, placed, Endpoint, EntryPort);
+            if (!result.Allowed) { Assessment = result; return result; }
+            history.Record("Lay " + placed.spec.label, before, LayoutPersistence.Serialize(session)); Catalogue.Used(placed.spec);
+            int continuation = placed.spec.IsPoint ? (EntryPort == 0 ? BranchContinuation ? 2 : 1 : 0) : 1 - EntryPort;
+            lastPointId = placed.spec.IsPoint ? placed.id : null;
+            Endpoint = placed.links[continuation].HasValue ? (EndpointReference?)null : new EndpointReference(placed.id, continuation);
+            BranchContinuation = false; ResetPreview(); return result;
+        }
+    }
+}

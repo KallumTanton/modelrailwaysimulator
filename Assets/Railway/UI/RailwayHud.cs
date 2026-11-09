@@ -8,7 +8,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 namespace ModelRailway
 {
-    public sealed class RailwayHud : MonoBehaviour
+    public sealed partial class RailwayHud : MonoBehaviour
     {
         RailwaySimulator sim; TMP_FontAsset font;RectTransform canvas;
         readonly Dictionary<string,GameObject> tabs=new Dictionary<string,GameObject>();
@@ -123,7 +123,7 @@ namespace ModelRailway
             var footer=Panel("Footer",canvas,0,0,1600,82,Palette.Ink,true);
             footer.rectTransform.anchorMin=new Vector2(0,0);footer.rectTransform.anchorMax=new Vector2(1,0);footer.rectTransform.pivot=new Vector2(0,0);footer.rectTransform.anchoredPosition=Vector2.zero;footer.rectTransform.sizeDelta=new Vector2(0,82);
             status=Text("Status",footer.transform,"",20,8,1560,39,15,Palette.Accent);
-            Text("Controls",footer.transform,"Click / Ctrl-click selects · Drag moves circuit · Delete detaches / deletes | Ctrl+Z undo · Ctrl+Y redo | RMB orbit · MMB pan · Wheel zoom | Q/R rotate · F reverse · U switch · Tab controller",20,50,1560,24,13,Palette.Muted);
+            Text("Controls",footer.transform,"Click / Ctrl-click selects · Drag moves circuit · Delete detaches / deletes | Ctrl+Z undo · Ctrl+Y redo | RMB orbit · MMB pan · Wheel zoom | E extend · Enter lay · F flip · C branch · G free · Esc exit · U switch",20,50,1560,24,13,Palette.Muted);
             var viewPanel=Panel("View caption",canvas,365,88,650,60,Palette.Paper).rectTransform;
             modeText=Text("View name",viewPanel,"",10,4,630,25,18,Palette.Ink);
             overview=Text("Layout summary",viewPanel,"",10,32,630,22,13,Palette.Ink);
@@ -194,45 +194,6 @@ namespace ModelRailway
         {width.SetTextWithoutNotify(sim.Layout.widthMm.ToString("R",Invariant));depth.SetTextWithoutNotify(sim.Layout.depthMm.ToString("R",Invariant));ShowFittingLimits();}
         public void ShowFittingLimits()
         {jointLimit?.SetTextWithoutNotify(sim.Layout.fitting.defaultProfile.longitudinalAdjustmentPerJointMm.ToString("R",Invariant));circuitLimit?.SetTextWithoutNotify(sim.Layout.fitting.defaultProfile.maximumCircuitAdjustmentMm.ToString("R",Invariant));}
-        void BuildTracks(Transform parent)
-        {
-            Text("Heading",parent,"TRACK CATALOGUE",14,0,292,34,23,Palette.Accent);
-            Text("Track scale",parent,"OO  /  16.5 mm rails  /  1:76.2",14,35,292,26,14,Palette.Muted);
-            string[] filters={"Straight","Curve","Point"};
-            for(int i=0;i<filters.Length;i++)
-            {
-                string filter=filters[i];filterButtons[filter]=Button("Filter "+filter,parent,filter,14+i*99,68,94,34,()=>SetCatalogueFilter(filter)).GetComponent<UnityEngine.UI.Image>();
-            }
-            for(int i=0;i<RailwayCatalogue.Tracks.Count;i++)
-            {
-                var spec=RailwayCatalogue.Tracks[i];
-                catalogueButtons[spec.id]=DragButton(parent,spec.label+"\n<size=12><color=#A7BCBD>"+spec.Dimensions+"</color></size>",116+i*49,()=>sim.BeginTrack(spec));
-            }
-            SetCatalogueFilter(CatalogueFilter);
-            pointPower=Text("Point power status",parent,"",14,326,292,80,13,Palette.Muted);
-            pointSwitchButton=Button("Switch selected point",parent,"Select a point to switch [U]",14,421,292,37,sim.ToggleSelectedSwitches);
-            Text("Instructions",parent,"Click / Ctrl-click selects. Drag moves circuit.\nDelete detaches, then removes. Q/R rotates.",14,471,292,45,13,Palette.Muted);
-            selection=Text("Selected track",parent,"EXACT POSE / no selection",14,525,292,26,15,Palette.Accent);
-            Text("Pose labels",parent,"X / mm            Z / mm           Yaw / deg",14,556,292,22,12,Palette.Muted);
-            poseX=Input("X mm",parent,"0",14,581,92);poseZ=Input("Z mm",parent,"0",112,581,92);poseYaw=Input("Yaw degrees",parent,"0",210,581,96);
-            Button("Apply exact pose",parent,"Apply exact pose",14,630,292,37,()=>
-            {
-                if(Number(poseX.text,out double x)&&Number(poseZ.text,out double z)&&Number(poseYaw.text,out double yaw))sim.ApplyPose(x,z,yaw);
-                else sim.SetMessage("Enter finite decimal measurements.");
-            });
-        }
-        public void SetCatalogueFilter(string filter)
-        {
-            if(filter!="Straight"&&filter!="Curve"&&filter!="Point")return;
-            CatalogueFilter=filter;int row=0;
-            foreach(var spec in RailwayCatalogue.Tracks)
-            {
-                if(!catalogueButtons.TryGetValue(spec.id,out var button))continue;
-                bool visible=spec.Category==filter;button.gameObject.SetActive(visible);
-                if(visible)((RectTransform)button.transform).anchoredPosition=new Vector2(14,-(116+49*row++));
-            }
-            foreach(var pair in filterButtons)pair.Value.color=pair.Key==filter?Palette.Green:Palette.Ink;
-        }
         void BuildPower(Transform parent)
         {
             Text("Heading",parent,"POWER & CONTROL",14,0,292,34,23,Palette.Accent);
@@ -277,7 +238,7 @@ namespace ModelRailway
         }
         public void Refresh()
         {
-            status.text=sim.Message;
+            RefreshConstructionControls();
             modeText.text=sim.ViewMode==0?"WORKSHOP / physical view":sim.ViewMode==1?"ABSTRACT / track connections":"ABSTRACT / electrical conduction";
             int joins=0;foreach(var t in sim.Layout.tracks)foreach(var l in t.links)if(l.HasValue)joins++;
             overview.text=sim.Layout.tracks.Count+" track · "+sim.Session.Stock.Count()+" stock · "+sim.SelectedIds.Count+" selected | Undo "+sim.History.UndoCount+" / Redo "+sim.History.RedoCount;

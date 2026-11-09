@@ -13,6 +13,9 @@ For a quick demonstration, choose **Room → Templates → Starter Circle**. Thi
 ## Build and operate
 
 - Drag a catalogue item onto the board and release. You can also click an item and click/release at its destination.
+- **Continuous laying:** click a free endpoint in Track, choose a part, then click the board or press **Enter** repeatedly. **F** reverses/cycles entry ports; **C** chooses branch continuation independently of the operational point. **Esc** exits while keeping committed pieces. **E** toggles extension mode. Each placement is undoable.
+- Search catalogue labels/dimensions, page through matching parts, or select **Recent**. New parts include 38/670 mm straights and R572 curves at 22.5/45 degrees.
+- Both new-track placement modes preview exact/fitted/rejected joints without changing the layout. **G** toggles intentionally disconnected placement. [Construction Experience 2.0](docs/construction-experience.md) describes controls, validation and tests.
 - Filter the Track catalogue with **Straight / Curve / Point**. Turnouts include small and large sizes in both hands, using the current OO planning system.
 - **Q / R** rotate a track preview by 22.5°. Bring an endpoint within 25 mm of a free compatible endpoint, then release. All final endpoints are checked, so the last piece closes a loop.
 - **Click** highlights an object. **Ctrl-click** adds/removes objects from the selection. Clicking alone does not move it; a drag starts after a five-pixel threshold.
@@ -29,7 +32,7 @@ For a quick demonstration, choose **Room → Templates → Starter Circle**. Thi
 - **V** toggles the abstract view; **B** switches its connections/conduction layer. The View button cycles physical, connections and conduction.
 - Click a laid point and press **U**, or use the point-state button, to switch through/branch. The same key still toggles ramps. Occupied points are locked until the full stock/coupling footprint clears. All three endpoints can snap regardless of switch state.
 - **RMB** orbits, **MMB** pans, mouse wheel zooms, **T** toggles top view, **Home** resets, **Esc** cancels placement.
-- Bindings can be changed on the scene's RailwaySimulator component. Runtime keyboard handling pauses while editing a numeric field.
+- Existing operation bindings can be changed on the scene's RailwaySimulator component. Construction uses E, Enter, F, C and G. Runtime keyboard handling pauses while editing a numeric field.
 - **Save**, **Load**, **Export CSV**, or **Ctrl+S**. Load restores layout/stock/throttle and puts controllers in Off.
 - **Ctrl+Z** undoes; **Ctrl+Y** or **Ctrl+Shift+Z** redoes. Header buttons expose the same actions. History defaults to **10** completed edits; change the limit on the Room tab or the RailwaySimulator component. A complete drag or dial gesture is one edit. New edits discard the redo branch; cancelled drags and no-ops do not consume history.
 - Mouse-wheel zoom has five times its initial sensitivity. `zoomSensitivity` is configurable on RailwaySimulator (default 0.005).
@@ -62,7 +65,7 @@ On Windows this is normally `%USERPROFILE%/AppData/LocalLow/ModelRailwaySimulato
 
 CSV contains unrounded origin and endpoint coordinates, yaw radians, gauge, centreline length, radius, angle and endpoint connections. Appended point columns include the third endpoint/link, hand, selected path, lead/offset, modeled branch radius/length and frog type. Geometry profile and branch tangent length are included; each physical endpoint is exported independently. The origin is the baseboard centre: +X right, +Z toward the back wall. Board dimensions, 12 mm thickness and 1000 mm legs are recorded in JSON. UI labels may round; numeric exports do not.
 
-Finite IEEE 754 doubles are used; circular trigonometry has normal double-precision numerical error. Connection coincidence tolerance is 0.01 mm; regression checks verify authored closed circles within 0.00000001 mm. Rendering does not determine join accuracy. Save cancels an unfinished drag so only committed pieces enter the file.
+Finite IEEE 754 doubles are used; circular trigonometry has normal double-precision numerical error. Exact fitting/placement geometry uses a 1e-8 mm numerical tolerance; regression checks verify authored closed circles within 0.00000001 mm. Rendering does not determine join accuracy. Save cancels an unfinished drag so only committed pieces enter the file.
 
 ## Track catalogue
 

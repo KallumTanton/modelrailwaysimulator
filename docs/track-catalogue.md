@@ -1,6 +1,6 @@
 # Track catalogue and manufacturer counterparts
 
-Current basis: Hornby OO, checked 4 November 2026. Rail gauge is 16.5 mm; the OO scale ratio remains a separate definition. Names, identifiers and comments in C# are generic. Manufacturer references belong in this document only.
+Current basis: Hornby OO, expanded and checked 9 November 2026. Rail gauge is 16.5 mm; the OO scale ratio remains a separate definition. Names, identifiers and comments in C# are generic. Manufacturer references belong in this document only.
 
 ## Available parts
 
@@ -8,6 +8,10 @@ Each row is one available in-game part. Dimensions describe the authored plannin
 
 | In-game part | Authored dimensions | Hornby counterpart | Mapping |
 | --- | --- | --- | --- |
+| Short Straight (`s38`) | 38 mm | R610, Short/Quarter Straight | Published length |
+| Long Straight (`s670`) | 670 mm | R603, Long Straight | Published length |
+| Radius 4 Single Curve (`r4-22`) | R572, 22.5 degrees | R8261 | Published radius/angle |
+| Radius 4 Double Curve (`r4-45`) | R572, 45 degrees | R8262 | Published radius/angle |
 | Single Straight | 168 mm | R600, Straight | Published length |
 | Double Straight | 335 mm | R601, Double Straight | Published length |
 | Radius 1 Single Curve | R371, 22.5 degrees | R604 | Published radius/angle |
@@ -25,7 +29,15 @@ These are geometry counterparts, not licensed replicas. Sleepers, rail cross-sec
 
 The standard/express range supplies two sizes for the present scope. The previous Medium LH/RH Turnout entries have been removed from the placement catalogue. Existing saved small/medium/large turnouts from the earlier PECO-based implementation remain loadable with their original geometry and links; they are labelled Legacy Turnout and cannot be newly placed from the catalogue.
 
-Fourth-radius curves, short/long straights, large-radius plain curves, curved/Y turnouts, crossings and flex track remain outside the current catalogue. Controller feeders and uncoupling ramps are separate functional objects rather than extra branded track pieces.
+Large-radius plain curves, curved/Y turnouts, crossings and flex track remain outside the current catalogue. Controller feeders and uncoupling ramps are separate functional objects rather than extra branded track pieces.
+
+## Construction expansion sources — 9 November 2026
+
+- [Hornby R610](https://uk.hornby.com/products/quarter-straight-r610) explicitly specifies 38 mm despite its “quarter” naming; no inferred quarter of 168 mm is used.
+- [Hornby R603](https://uk.hornby.com/products/long-straight-r603) and the official [24-pack description](https://uk.hornby.com/products/long-straight-24-pack-bundle-bundleh13) specify 670 mm. This is twice the 335 mm double straight, not four 168 mm singles.
+- The manufacturer-authored [Hornby International / Jouef 2017/18 catalogue, printed page 35](https://www.monsieurvapeur.fr/h_hob/jouef/2018_jouef_catalogue.pdf) lists R8261 as R572 / 22.5 degrees and R8262 as R572 / 45 degrees, alongside R610 / 38 mm and R603 / 670 mm. This primary manufacturer publication is hosted by a retailer. The [R8261 product page](https://uk.hornby.com/products/curve-4th-radius-r8261) uses inconsistent 235 mm length/radius wording; that field is not used as the planning radius. The [R8262 product page](https://uk.hornby.com/products/double-curve-4th-radius-r8262) identifies the corresponding double curve.
+
+The four additions preserve nominal physical millimetres. The international catalogue also serves H0 products sharing the same physical sectional pieces; its model scale is not used to rescale the OO catalogue or fitting solver. No unsupported short-straight length was invented.
 
 ## Sources and decisions
 

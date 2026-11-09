@@ -22,7 +22,7 @@ namespace ModelRailway.Editor
         public static void RunMenu()=>Debug.Log(RunAll());
         public static string RunAll()
         {
-            assertions=0;Check(RailwayCatalogue.Tracks.Count(t=>t.Category=="Straight")==2,"straight filter");Check(RailwayCatalogue.Tracks.Count(t=>t.Category=="Curve")==6,"curve filter");Check(RailwayCatalogue.Tracks.Count(t=>t.Category=="Point")==4,"two turnout sizes in both hands");
+            assertions=0;Check(RailwayCatalogue.Tracks.Count(t=>t.Category=="Straight")==4,"straight filter");Check(RailwayCatalogue.Tracks.Count(t=>t.Category=="Curve")==8,"curve filter");Check(RailwayCatalogue.Tracks.Count(t=>t.Category=="Point")==4,"two turnout sizes in both hands");
             foreach(var spec in RailwayCatalogue.Tracks.Where(t=>t.IsPoint))
             {
                 bool small=spec.id.Contains("small");double length=small?168:245,radius=small?438:852,angle=small?22.5:11.25;

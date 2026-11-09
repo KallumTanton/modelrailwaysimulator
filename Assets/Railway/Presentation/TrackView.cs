@@ -69,6 +69,16 @@ namespace ModelRailway
             }
             RefreshPose();
         }
+        public void ShowConstructionEndpoints(bool show,int active,int[] intended,bool rejected)
+        {
+            if(show)abstractRoot.SetActive(true);
+            for(int e=0;e<ends.Length;e++)
+            {
+                bool target=Array.IndexOf(intended,e)>=0;
+                if(show&&!Model.links[e].HasValue || e==active || target)
+                {ends[e].enabled=true;ends[e].sharedMaterial=RailVisual.Material(target?(rejected?Palette.Fault:Palette.Negative):e==active?Palette.Accent:Palette.Muted);}
+            }
+        }
         public void Rebind(TrackModel model){Model=model;RefreshPose();}
         public void RefreshPose()
         {

@@ -10,6 +10,7 @@ namespace ModelRailway
         bool existingHeld,valid,connecting,reverseStock;
         public void BeginTrack(TrackDefinition definition)
         {
+            if(Construction.Active){Construction.Select(definition);RefreshConstruction();return;}
             PreparePlacement("Place track");heldTrack=new TrackModel(definition,default);trackPreview=View<TrackView>(definition.label);trackPreview.Build(heldTrack);
             Message="Drag onto board. Q / R rotates. Both ends can snap on release.";
         }
@@ -44,7 +45,8 @@ namespace ModelRailway
             }
             else if(heldTrack!=null)
             {
-                heldTrack.origin=point;heldTrack.yawRadians=rotationRadians;Layout.SnapPose(heldTrack);valid=Layout.Fits(heldTrack);trackPreview.RefreshPose();
+                heldTrack.origin=point;heldTrack.yawRadians=rotationRadians;if(!PlaceDisconnected)Layout.SnapPose(heldTrack);
+                var assessment=AssessDrag();valid=assessment.Allowed;trackPreview.Rebind(assessment.preview);
             }
             else if(heldController!=null)
             {
@@ -67,9 +69,16 @@ namespace ModelRailway
         }
         public void CommitPlacement()
         {
-            if(!valid){Message="Invalid placement: keep track on the board, stock on clear rails, and ramps on straight track.";return;}
+            if(heldTrack!=null)valid=AssessDrag().Allowed;
+            if(!valid){Message=heldTrack!=null?dragAssessment.message:"Invalid placement: keep track on the board, stock on clear rails, and ramps on straight track.";return;}
             if(movement!=null){int count=movement.tracks.Count;movement.Connect(Layout);movement=null;Message=Layout.lastFitting?.message??("Moved "+count+" connected pieces together.");}
-            else if(heldTrack!=null){Layout.tracks.Add(heldTrack);Layout.ConnectTouching(heldTrack);selected.Add(heldTrack.id);primarySelection=heldTrack.id;Message=Layout.lastFitting?.message??"Track placed.";}
+            else if(heldTrack!=null)
+            {
+                var assessment=PlacementValidation.Commit(Session,heldTrack,disconnected:PlaceDisconnected);
+                if(!assessment.Allowed){dragAssessment=assessment;Message=assessment.message;return;}
+                selected.Add(heldTrack.id);primarySelection=heldTrack.id;Message=assessment.message;
+                Construction.Catalogue.Used(heldTrack.spec);hud.RefreshCatalogue();
+            }
             else if(heldController!=null)
             {
                 if(!existingHeld)Session.controllers.Add(heldController);activeController=Session.controllers.IndexOf(heldController);selected.Add(heldController.id);Message="Controller placed. Connect a feeder from Power.";
@@ -86,6 +95,7 @@ namespace ModelRailway
         }
         public void CancelPlacement()
         {
+            EndConstruction();
             string restore=editBefore;bool wasPlacing=HasPlacement;ClearHeld();pendingDrag=null;connecting=false;editBefore=null;editLabel=null;
             if(wasPlacing&&restore!=null)Restore(restore);
         }
@@ -96,6 +106,7 @@ namespace ModelRailway
                 RemovePreview(trackPreview);RemovePreview(controllerPreview);RemovePreview(stockPreview);RemovePreview(rampPreview);
             }
             heldTrack=null;heldController=null;heldStock=null;heldRamp=null;trackPreview=null;controllerPreview=null;stockPreview=null;rampPreview=null;
+            dragAssessment=null;dragState=dragPose=null;
             movement=null;existingHeld=false;valid=false;grabOffset=default;rotationRadians=0;
         }
         static void RemovePreview(Component preview){if(!preview)return;preview.gameObject.SetActive(false);Destroy(preview.gameObject);}

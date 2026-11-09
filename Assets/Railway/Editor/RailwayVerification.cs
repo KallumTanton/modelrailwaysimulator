@@ -27,7 +27,7 @@ namespace ModelRailway.Editor
         public static string RunAll()
         {
             assertions=0;
-            Check(RailwayCatalogue.Tracks.Count(t=>!t.IsPoint)==8,"catalogue retains the original eight plain pieces");
+            Check(new[]{"s168","s335","r1-22","r1-45","r2-22","r2-45","r3-22","r3-45"}.All(id=>RailwayCatalogue.Track(id)!=null),"catalogue retains the original eight plain pieces");
             Near(RailwayCatalogue.Track("s168").LengthMm,168,0,"standard straight");
             Near(RailwayCatalogue.Track("s335").LengthMm,335,0,"double straight uses authored 335, not 336");
             Near(RailwayCatalogue.OO.gaugeMm,16.5,0,"OO gauge");
