@@ -116,3 +116,7 @@ Validation notes and captures are in `Artifacts/` (ignored by Git). See `docs/va
 
 Read **AGENTS.md** before editing. Git uses branch `main`, with [the project repository](https://github.com/KallumTanton/modelrailwaysimulator) as `origin`. Unity-generated Library, Temp, Logs, UserSettings, build output and Artifacts are ignored.
 
+
+### Physical track fitting
+
+Small nominal loop mismatches can be distributed across eligible joints, with configurable defaults of **0.25 mm per joint** and **2 mm per connected circuit**. Change the defaults in **Room > Physical Track Fitting**. Authored track dimensions remain unchanged; fitted joint geometry and profiles persist in version 5 layouts, with versions 1–4 still loadable. See [the fitting documentation](docs/track-fitting.md).

@@ -71,15 +71,23 @@ namespace ModelRailway
             foreach(var t in tracks) { t.origin = dst.Position + (t.origin-pivot).Rotate(rotation); t.yawRadians += rotation; }
             return true;
         }
-        public int Connect(LayoutModel layout) => tracks.Sum(t => layout.ConnectTouching(t));
+        public int Connect(LayoutModel layout)
+        {
+            int count = 0; TrackFittingResult result = null;
+            foreach(var t in tracks.OrderBy(t => t.id, StringComparer.Ordinal))
+            { count += layout.ConnectTouching(t); if(layout.lastFitting != null && (result == null || layout.lastFitting.success)) result = layout.lastFitting; }
+            layout.lastFitting = result; return count;
+        }
         public static int Detach(LayoutModel layout, HashSet<TrackModel> selected)
         {
             int count = 0;
+            var oldStarts = layout.tracks.ToDictionary(t => t, t => t.jointAdjustmentsMm[0] / 2);
             foreach(var t in selected) for(int e=0;e<t.links.Length;e++)
             {
                 var link = t.links[e]; if(!link.HasValue || selected.Contains(link.Value.track)) continue;
-                link.Value.track.links[link.Value.end] = null; t.links[e] = null; count++;
+                link.Value.track.links[link.Value.end] = null; link.Value.track.jointAdjustmentsMm[link.Value.end] = 0; t.links[e] = null; t.jointAdjustmentsMm[e] = 0; count++;
             }
+            TrackFitting.ShiftContents(layout, oldStarts);
             return count;
         }
     }

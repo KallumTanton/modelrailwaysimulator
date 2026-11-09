@@ -41,3 +41,7 @@ Published dimensions have finite source accuracy. Double storage preserves the a
 ## Extending the mapping
 
 Add documentation rows or a separate manufacturer table for future PECO or other counterparts, with source, dimensions and an explicit exact/approximate mapping. Matching rail gauge alone does not establish matching footprint. Parts with different planning geometry need separate stable generic definition IDs; manufacturer names and product codes must stay out of runtime/editor source. Geometry profile versions and saved dimensions protect existing layouts from catalogue changes. Gauge and scale remain independent of supplier and track geometry.
+
+## Physical fitting update — 8 November 2026
+
+Nominal authored dimensions above remain unchanged. Explicit longitudinal joint fitting now accommodates feasible small loop mismatches without stretching track geometry. Configurable defaults are 0.25 mm per eligible joint and 2 mm total per connected circuit. JSON version 5 preserves the joint allowances and fitting profiles while retaining all earlier geometry metadata. See [physical track fitting](track-fitting.md) for bounds, profile assignment, analytic traversal, persistence and verification.

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using UnityEngine;
 
 namespace ModelRailway
@@ -41,6 +42,7 @@ namespace ModelRailway
     public sealed class TrackDefinition : ITrackGeometry
     {
         public string id, label, scaleId;
+        public string trackSystemId = "standard", catalogueId = "standard";
         public double straightMm, radiusMm, angleDegrees;
         public int handedness;
         public double toeLeadMm, heelOffsetMm;
@@ -141,7 +143,7 @@ namespace ModelRailway
         public readonly TrackModel track;
         public readonly int end;
         public TrackEnd(TrackModel track, int end) { this.track = track; this.end = end; }
-        public MmPoint Position => track.origin+track.spec.EndPoint(end).Rotate(track.yawRadians);
+        public MmPoint Position => track.origin+track.LocalEndPoint(end).Rotate(track.yawRadians);
         public MmPoint Outward => track.spec.EndOutward(end).Rotate(track.yawRadians);
     }
 
@@ -152,24 +154,36 @@ namespace ModelRailway
         public MmPoint origin;
         public double yawRadians;
         public readonly TrackEnd?[] links;
+        public readonly double[] jointAdjustmentsMm;
+        public TrackFittingProfile fittingOverride;
         public int selectedRoute;
         public double drive; // normalized signed rail voltage relative to increasing spline distance
         public bool fault, loaded;
         public double branchDrive;
         public bool branchFault,branchLoaded;
         public TrackModel(TrackDefinition spec, MmPoint origin, double yawRadians = 0)
-        { this.spec = spec; this.origin = origin; this.yawRadians = yawRadians; links=new TrackEnd?[spec.EndCount]; }
-        public MmPoint Point(double s,int route=0) => origin + spec.RoutePoint(s,route).Rotate(yawRadians);
-        public MmPoint Tangent(double s,int route=0) => spec.RouteTangent(s,route).Rotate(yawRadians);
+        { this.spec = spec; this.origin = origin; this.yawRadians = yawRadians; links=new TrackEnd?[spec.EndCount]; jointAdjustmentsMm=new double[spec.EndCount]; }
+        public double RouteLength(int route) => spec.RouteLength(route) + (jointAdjustmentsMm[0] + jointAdjustmentsMm[spec.RouteEnd(route)]) / 2;
+        public MmPoint LocalEndPoint(int end) => spec.EndPoint(end) + spec.EndOutward(end) * (jointAdjustmentsMm[end] / 2);
+        public MmPoint LocalPoint(double s, int route = 0)
+        {
+            double body = s - jointAdjustmentsMm[0] / 2, length = spec.RouteLength(route);
+            if (body < 0) return spec.RoutePoint(0, route) + spec.RouteTangent(0, route) * body;
+            if (body > length) return spec.RoutePoint(length, route) + spec.RouteTangent(length, route) * (body - length);
+            return spec.RoutePoint(body, route);
+        }
+        public MmPoint LocalTangent(double s, int route = 0) => spec.RouteTangent(Math.Clamp(s - jointAdjustmentsMm[0] / 2, 0, spec.RouteLength(route)), route);
+        public MmPoint Point(double s,int route=0) => origin + LocalPoint(s,route).Rotate(yawRadians);
+        public MmPoint Tangent(double s,int route=0) => LocalTangent(s,route).Rotate(yawRadians);
         public bool RouteOpen(int route) => route>=0&&route<spec.RouteCount&&(!spec.IsPoint||route==selectedRoute);
         public double Drive(int route) => route==1?branchDrive:drive;
         public bool Fault(int route) => route==1?branchFault:fault;
         public bool Loaded(int route) => route==1?branchLoaded:loaded;
-        public bool DeadFrog(double s,int route) => spec.IsPoint&&Math.Abs(s-spec.FrogDistance(route))<=3;
+        public bool DeadFrog(double s,int route) => spec.IsPoint&&Math.Abs(s-jointAdjustmentsMm[0]/2-spec.FrogDistance(route))<=3;
         public double PickupDrive(double s,int route) => DeadFrog(s,route)?0:Drive(route);
         public bool TryEnter(int end,out int route,out double distance)
         {
-            route=end==0?selectedRoute:end==2?1:0;distance=end==0?0:spec.RouteLength(route);
+            route=end==0?selectedRoute:end==2?1:0;distance=end==0?0:RouteLength(route);
             return end>=0&&end<links.Length&&RouteOpen(route);
         }
         public TrackEnd End(int end) => new TrackEnd(this, end);
@@ -178,13 +192,16 @@ namespace ModelRailway
     public sealed class LayoutModel
     {
         public double widthMm = 1800, depthMm = 1200;
+        public TrackFittingSettings fitting = new TrackFittingSettings();
+        public TrackFittingResult lastFitting;
+        internal LayoutSession session;
         public const double BoardThicknessMm = 12, LegHeightMm = 1000;
         public readonly List<TrackModel> tracks = new List<TrackModel>();
         public bool Fits(TrackModel t, double marginMm = 16)
         {
             for(int route=0;route<t.spec.RouteCount;route++)
             {
-            double length=t.spec.RouteLength(route);
+            double length=t.RouteLength(route);
             int n = Math.Max(1, (int)Math.Ceiling(length / 5));
             for (int i = 0; i <= n; i++)
             {
@@ -196,11 +213,13 @@ namespace ModelRailway
         }
         public void Disconnect(TrackModel t)
         {
+            var oldStarts = tracks.ToDictionary(rail => rail, rail => rail.jointAdjustmentsMm[0] / 2);
             for (int i = 0; i < t.links.Length; i++)
             {
-                if (t.links[i].HasValue) { TrackEnd e = t.links[i].Value; e.track.links[e.end] = null; }
-                t.links[i] = null;
+                if (t.links[i].HasValue) { TrackEnd e = t.links[i].Value; e.track.links[e.end] = null; e.track.jointAdjustmentsMm[e.end] = 0; }
+                t.links[i] = null; t.jointAdjustmentsMm[i] = 0;
             }
+            TrackFitting.ShiftContents(this, oldStarts);
         }
         public static bool Compatible(TrackModel a, TrackModel b)
         {
@@ -226,13 +245,13 @@ namespace ModelRailway
             MmPoint localOut = moving.spec.EndOutward(src.end);
             MmPoint desired = dst.Outward * -1;
             moving.yawRadians = Math.Atan2(desired.x, desired.z) - Math.Atan2(localOut.x, localOut.z);
-            moving.origin = dst.Position - moving.spec.EndPoint(src.end).Rotate(moving.yawRadians);
+            moving.origin = dst.Position - moving.LocalEndPoint(src.end).Rotate(moving.yawRadians);
             return true;
         }
         // Independently inspect BOTH ends after final pose, including loop closure.
         public int ConnectTouching(TrackModel moving)
         {
-            int count = 0;
+            int count = 0; lastFitting = null;
             for (int a = 0; a < moving.links.Length; a++)
             {
                 if (moving.links[a].HasValue) continue;
@@ -242,9 +261,30 @@ namespace ModelRailway
                     for (int b = 0; b < t.links.Length; b++)
                     {
                         if (moving.links[a].HasValue || t.links[b].HasValue) continue;
-                        if ((moving.End(a).Position - t.End(b).Position).Length > 0.01) continue;
+                        double residual = (moving.End(a).Position - t.End(b).Position).Length;
+                        var movingProfile = fitting.Resolve(moving); var targetProfile = fitting.Resolve(t);
+                        double capture = Math.Max(0.01, Math.Min(movingProfile.maximumCircuitAdjustmentMm, targetProfile.maximumCircuitAdjustmentMm));
+                        if (residual > 25) continue;
                         if (MmPoint.Dot(moving.End(a).Outward, t.End(b).Outward) > -0.99999999) continue;
-                        moving.links[a] = t.End(b); t.links[b] = moving.End(a); count++;
+                        if (residual > capture + TrackFitting.GeometryToleranceMm)
+                        { if(lastFitting == null) lastFitting = new TrackFittingResult { message = "Track placed; nearby endpoint remains unconnected because its gap exceeds the circuit fitting limit." }; continue; }
+                        if (residual <= TrackFitting.GeometryToleranceMm)
+                        {
+                            moving.links[a] = t.End(b); t.links[b] = moving.End(a);
+                            if (TrackFitting.Validate(this, out string reason)) count++;
+                            else
+                            {
+                                moving.links[a] = null; t.links[b] = null;
+                                lastFitting = TrackFitting.TryConnect(this, moving.End(a), t.End(b));
+                                if(lastFitting.success) count++;
+                            }
+                        }
+                        else
+                        {
+                            var result = TrackFitting.TryConnect(this, moving.End(a), t.End(b));
+                            if (lastFitting == null || result.success || !lastFitting.success) lastFitting = result;
+                            if (result.success) count++;
+                        }
                     }
                     if (moving.links[a].HasValue) break;
                 }
@@ -259,7 +299,7 @@ namespace ModelRailway
                 for(int route=0;route<t.spec.RouteCount;route++)
                 {
                 if(!t.RouteOpen(route))continue;
-                double length=t.spec.RouteLength(route);
+                double length=t.RouteLength(route);
                 // Bracket the closest point, then minimize analytically smooth geometry in doubles.
                 int n = Math.Max(8, (int)(length / 8)); int index = 0; double localBest = double.MaxValue;
                 for (int i = 0; i <= n; i++)
@@ -299,7 +339,7 @@ namespace ModelRailway
         public int forward;
         public int route;
         public TrackCursor(TrackModel track, double distanceMm, int forward,int route=0) { this.track = track; this.distanceMm = distanceMm; this.forward = forward; this.route=route; }
-        public double LengthMm => track.spec.RouteLength(route);
+        public double LengthMm => track.RouteLength(route);
         public MmPoint Position => track.Point(distanceMm,route);
         public MmPoint Tangent => track.Tangent(distanceMm,route) * forward;
         public bool Offset(double mm, out TrackCursor result)

@@ -8,6 +8,8 @@ namespace ModelRailway
         public TrackModel Model { get; private set; }
         GameObject physical,abstractRoot;
         Renderer[] ends;
+        GameObject fittingRoot;
+        double[] renderedAdjustments;
         readonly List<(Renderer renderer,int route,int side,double distance)> conduction=new List<(Renderer,int,int,double)>();
         readonly List<LineRenderer> centres=new List<LineRenderer>();
         readonly List<GameObject> pulses=new List<GameObject>();
@@ -43,7 +45,7 @@ namespace ModelRailway
                     {
                         var p1=pa+ra*(side*(gauge/2+0.6));var p2=pb+rb*(side*(gauge/2+0.6));
                         bool crossing=spec.IsPoint&&side==(route==0?spec.handedness:-spec.handedness);
-                        bool dead=crossing&&model.DeadFrog(mid,route);
+                        bool dead=crossing&&model.DeadFrog(mid+model.jointAdjustmentsMm[0]/2,route);
                         if(route==0||a>=spec.toeLeadMm)RailVisual.Segment(dead?"Insulated frog rail":"Rail",physical.transform,p1.Render(1.016),p2.Render(1.016),0.0012f,0.004f,dead?Palette.Ink:Palette.Rail);
                         var line=RailVisual.Segment("Route "+route+" rail conduction",abstractRoot.transform,p1.Render(1.031),p2.Render(1.031),0.003f,0.003f,Palette.Off);
                         conduction.Add((line.GetComponent<Renderer>(),route,side,mid));
@@ -68,7 +70,29 @@ namespace ModelRailway
             RefreshPose();
         }
         public void Rebind(TrackModel model){Model=model;RefreshPose();}
-        public void RefreshPose(){transform.position=Model.origin.Render(0);transform.rotation=Quaternion.Euler(0,(float)(Model.yawRadians*180/Math.PI),0);}
+        public void RefreshPose()
+        {
+            transform.position=Model.origin.Render(0);transform.rotation=Quaternion.Euler(0,(float)(Model.yawRadians*180/Math.PI),0);
+            bool changed=renderedAdjustments==null;
+            for(int i=0;!changed&&i<Model.links.Length;i++)changed=renderedAdjustments[i]!=Model.jointAdjustmentsMm[i];
+            if(changed)RefreshFitting();
+        }
+        void RefreshFitting()
+        {
+            if(fittingRoot){fittingRoot.SetActive(false);Destroy(fittingRoot);}
+            fittingRoot=new GameObject("Physical rail joiners");fittingRoot.transform.SetParent(physical.transform,false);
+            renderedAdjustments=(double[])Model.jointAdjustmentsMm.Clone();double gauge=RailwayCatalogue.Scale(Model.spec.scaleId).gaugeMm;
+            for(int e=0;e<Model.links.Length;e++)
+            {
+                ends[e].transform.localPosition=Model.LocalEndPoint(e).Render(1.034);
+                if(renderedAdjustments[e]<=0)continue;
+                var a=Model.spec.EndPoint(e);var b=Model.LocalEndPoint(e);var right=Right(Model.spec.EndOutward(e));
+                for(int side=-1;side<=1;side+=2)
+                {var offset=right*(side*(gauge/2+0.6));RailVisual.Segment("Joint extension",fittingRoot.transform,(a+offset).Render(1.016),(b+offset).Render(1.016),0.0012f,0.004f,Palette.Rail);}
+            }
+            for(int route=0;route<centres.Count;route++)
+            {var line=centres[route];for(int i=0;i<line.positionCount;i++)line.SetPosition(i,Model.LocalPoint(Model.RouteLength(route)*i/(line.positionCount-1),route).Render(1.029));}
+        }
         public void Present(int mode,bool selected,bool valid=true,bool preview=false)
         {
             physical.SetActive(mode==0);abstractRoot.SetActive(mode!=0||selected||preview);
@@ -83,7 +107,7 @@ namespace ModelRailway
                 if(pulse.activeSelf)
                 {
                     double phase=Time.timeAsDouble*0.4*Math.Abs(drive)%1;if(drive<0)phase=1-phase;
-                    pulse.transform.localPosition=Model.spec.RoutePoint(Model.spec.RouteLength(route)*phase,route).Render(1.038);
+                    pulse.transform.localPosition=Model.LocalPoint(Model.RouteLength(route)*phase,route).Render(1.038);
                     pulse.transform.localScale=Vector3.one*(Model.Loaded(route)?0.009f:0.005f);
                 }
             }
@@ -95,7 +119,7 @@ namespace ModelRailway
                 // conduct through the switch. Show that voltage at the heel terminals only.
                 bool terminal=item.distance>=Model.spec.RouteLength(item.route)-5;
                 bool crossing=Model.spec.IsPoint&&item.side==(item.route==0?Model.spec.handedness:-Model.spec.handedness);
-                Color c=!active&&!terminal?Palette.Off:Model.Fault(item.route)?Palette.Fault:crossing&&Model.DeadFrog(item.distance,item.route)?Palette.Ink:drive==0?Palette.Off:drive*item.side>0?Palette.Positive:Palette.Negative;
+                Color c=!active&&!terminal?Palette.Off:Model.Fault(item.route)?Palette.Fault:crossing&&Model.DeadFrog(item.distance+Model.jointAdjustmentsMm[0]/2,item.route)?Palette.Ink:drive==0?Palette.Off:drive*item.side>0?Palette.Positive:Palette.Negative;
                 r.sharedMaterial=RailVisual.Material(c);
                 var position=r.transform.localPosition;position.y=active?1.032f:1.030f;r.transform.localPosition=position;
             }

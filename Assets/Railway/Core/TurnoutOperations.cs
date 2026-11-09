@@ -15,7 +15,7 @@ namespace ModelRailway
                 foreach(var link in point.links)
                 {
                     if(!link.HasValue)continue;var adjacent=link.Value;int route=adjacent.end==0?adjacent.track.selectedRoute:adjacent.end==2?1:0;
-                    var boundary=new TrackCursor(adjacent.track,adjacent.end==0?0:adjacent.track.spec.RouteLength(route),1,route);
+                    var boundary=new TrackCursor(adjacent.track,adjacent.end==0?0:adjacent.track.RouteLength(route),1,route);
                     if(RailPath.Distance(vehicle.cursor,boundary,extent,out _))return true;
                 }
                 int samples=Math.Max(2,(int)Math.Ceiling(extent*2/5));

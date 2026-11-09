@@ -137,7 +137,7 @@ namespace ModelRailway
             BeginEdit("Set exact circuit pose");var move=new TrackMovement(Layout,SelectedTracks,anchor);
             move.Apply(new MmPoint(xMm,zMm),yawDegrees*Math.PI/180-anchor.yawRadians);
             if(!move.Fits(Layout)){move.Restore();editBefore=null;Message="Circuit would extend beyond the board.";return;}
-            move.Connect(Layout);FinishEdit();Message="Applied double-precision pose to the entire connected circuit.";
+            move.Connect(Layout);FinishEdit();Message=Layout.lastFitting?.message??"Applied double-precision pose to the entire connected circuit.";
         }
         public void ToggleSelectedRamps()=>ToggleSelectedSwitches();
         public void ToggleSelectedSwitches()

@@ -68,8 +68,8 @@ namespace ModelRailway
         public void CommitPlacement()
         {
             if(!valid){Message="Invalid placement: keep track on the board, stock on clear rails, and ramps on straight track.";return;}
-            if(movement!=null){int count=movement.tracks.Count;movement.Connect(Layout);movement=null;Message="Moved "+count+" connected pieces together.";}
-            else if(heldTrack!=null){Layout.tracks.Add(heldTrack);Layout.ConnectTouching(heldTrack);selected.Add(heldTrack.id);primarySelection=heldTrack.id;Message="Track placed.";}
+            if(movement!=null){int count=movement.tracks.Count;movement.Connect(Layout);movement=null;Message=Layout.lastFitting?.message??("Moved "+count+" connected pieces together.");}
+            else if(heldTrack!=null){Layout.tracks.Add(heldTrack);Layout.ConnectTouching(heldTrack);selected.Add(heldTrack.id);primarySelection=heldTrack.id;Message=Layout.lastFitting?.message??"Track placed.";}
             else if(heldController!=null)
             {
                 if(!existingHeld)Session.controllers.Add(heldController);activeController=Session.controllers.IndexOf(heldController);selected.Add(heldController.id);Message="Controller placed. Connect a feeder from Power.";

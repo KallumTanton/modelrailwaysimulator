@@ -15,6 +15,14 @@ namespace ModelRailway
             {Layout.widthMm=w;Layout.depthMm=d;editBefore=null;Message="Existing objects would extend beyond the board.";return;}
             RebuildBoard();FinishEdit();Message=$"Hardwood board: {widthMm:0.###} × {depthMm:0.###} × 12 mm. Legs: 1000 mm.";
         }
+        public void SetFittingLimits(double jointMm, double circuitMm)
+        {
+            if(!double.IsFinite(jointMm)||!double.IsFinite(circuitMm)||jointMm<0||circuitMm<0){Message="Fitting limits must be finite, non-negative millimetres.";return;}
+            CancelPlacement();BeginEdit("Change track fitting limits");var old=Layout.fitting.defaultProfile;
+            var profile=old.Copy();profile.longitudinalAdjustmentPerJointMm=jointMm;profile.maximumCircuitAdjustmentMm=circuitMm;Layout.fitting.defaultProfile=profile;
+            if(!TrackFitting.Validate(Layout,out string error)){Layout.fitting.defaultProfile=old;editBefore=null;Message="Limits unchanged: "+error;hud.ShowFittingLimits();return;}
+            FinishEdit();hud.ShowFittingLimits();Message="Default fitting limits updated. Existing joint adjustments are preserved.";
+        }
         public void Save()
         {
             CancelPlacement();EndControlEdit();try{LayoutPersistence.SaveAtomic(SavePath,LayoutPersistence.Serialize(Session));Message="Saved: "+SavePath;}catch(Exception e){Message="Save failed: "+e.Message;}
@@ -24,7 +32,7 @@ namespace ModelRailway
             try
             {
                 string json=File.ReadAllText(SavePath);var loaded=LayoutPersistence.Deserialize(json);CancelPlacement();BeginEdit("Load layout");
-                Session=loaded;foreach(var c in Session.controllers)c.direction=TravelDirection.Off;selected.Clear();activeController=0;RebuildBoard();FinishEdit();Message="Layout loaded; controllers set to Off.";
+                Session=loaded;hud.ShowBoardDimensions();foreach(var c in Session.controllers)c.direction=TravelDirection.Off;selected.Clear();activeController=0;RebuildBoard();FinishEdit();Message="Layout loaded; controllers set to Off.";
             }
             catch(Exception e){Message="Load failed: "+e.Message;}
         }
@@ -44,6 +52,7 @@ namespace ModelRailway
             {
                 double width=Math.Max(Layout.widthMm,template.minimumWidthMm),depth=Math.Max(Layout.depthMm,template.minimumDepthMm);
                 var created=LayoutTemplates.Build(id,width,depth);
+                created.layout.fitting=Layout.fitting;
                 BeginEdit("Load template: "+template.label);
                 bool resize=width!=Layout.widthMm||depth!=Layout.depthMm;
                 Session=created;selected.Clear();primarySelection=null;activeController=0;

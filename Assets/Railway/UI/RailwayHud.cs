@@ -14,7 +14,7 @@ namespace ModelRailway
         readonly Dictionary<string,GameObject> tabs=new Dictionary<string,GameObject>();
         readonly Dictionary<string,UnityEngine.UI.Image> tabImages=new Dictionary<string,UnityEngine.UI.Image>();
         TMP_Text status,telemetry,controllerName,percent,feeder,selection,modeText,overview;
-        TMP_InputField width,depth,poseX,poseZ,poseYaw,historyLimit;
+        TMP_InputField width,depth,poseX,poseZ,poseYaw,historyLimit,jointLimit,circuitLimit;
         UnityEngine.UI.Button undoButton,redoButton;
         UnityEngine.UI.Button pointSwitchButton;
         TMP_Text pointPower;
@@ -145,7 +145,15 @@ namespace ModelRailway
                 if(Number(width.text,out double w)&&Number(depth.text,out double d))sim.ResizeBoard(w,d);
                 else sim.SetMessage("Enter dimensions as millimetres using a decimal point.");
             },Palette.Green);
-            Text("Construction",parent,"12 mm hardwood top\n1000 mm corner legs\n1 Unity unit = 1 metre\nBoard centred in garage",14,390,292,110,16);
+            Text("Fitting heading",parent,"PHYSICAL TRACK FITTING",14,386,292,26,18,Palette.Accent);
+            Text("Joint limit label",parent,"Per joint / mm",14,416,140,24,14,Palette.Muted);
+            Text("Circuit limit label",parent,"Per circuit / mm",166,416,140,24,14,Palette.Muted);
+            jointLimit=Input("Joint fitting limit",parent,"0.25",14,444,140);circuitLimit=Input("Circuit fitting limit",parent,"2",166,444,140);
+            Button("Apply fitting limits",parent,"Apply default fitting limits",14,488,292,34,()=>
+            {
+                if(Number(jointLimit.text,out double joint)&&Number(circuitLimit.text,out double circuit))sim.SetFittingLimits(joint,circuit);
+                else sim.SetMessage("Enter finite fitting limits in millimetres.");
+            });
             Button("Templates",parent,"Templates",14,532,292,46,OpenTemplates,Palette.Green);
             Text("Template help",parent,"Try running loops, sidings and shunting layouts. Loading is undoable.",14,588,292,40,13,Palette.Muted);
             Text("History label",parent,"Undo limit",14,635,110,30,15,Palette.Muted);
@@ -183,7 +191,9 @@ namespace ModelRailway
         public void CloseTemplates()
         {templatesModal.SetActive(false);workshopInput.interactable=true;EventSystem.current?.SetSelectedGameObject(null);}
         public void ShowBoardDimensions()
-        {width.SetTextWithoutNotify(sim.Layout.widthMm.ToString("R",Invariant));depth.SetTextWithoutNotify(sim.Layout.depthMm.ToString("R",Invariant));}
+        {width.SetTextWithoutNotify(sim.Layout.widthMm.ToString("R",Invariant));depth.SetTextWithoutNotify(sim.Layout.depthMm.ToString("R",Invariant));ShowFittingLimits();}
+        public void ShowFittingLimits()
+        {jointLimit?.SetTextWithoutNotify(sim.Layout.fitting.defaultProfile.longitudinalAdjustmentPerJointMm.ToString("R",Invariant));circuitLimit?.SetTextWithoutNotify(sim.Layout.fitting.defaultProfile.maximumCircuitAdjustmentMm.ToString("R",Invariant));}
         void BuildTracks(Transform parent)
         {
             Text("Heading",parent,"TRACK CATALOGUE",14,0,292,34,23,Palette.Accent);
