@@ -27,6 +27,7 @@ namespace ModelRailway.Editor
             Check(ConstructionReport.Csv(loaded.layout).Contains("r2-45")&&ConstructionReport.Csv(loaded.layout).Contains("nominal_length_mm"),"report exports inventory in CSV");
             Check(LayoutDiagnostics.Inspect(loaded.layout,42.5,20.25).All(x=>x.distanceMm>=0),"clearance findings are non-blocking geometric facts");
             var report=ConstructionReport.Csv(loaded.layout);Check(report.Contains("open_endpoints")&&report.Contains("track_components")&&report.Contains("minimum_circuit_fitting_budget"),"report includes topology and fitting summary");
+            Check(report.Contains("authored_length")&&report.Contains("fitted_through_route_length")&&report.Contains("fitted_branch_route_length"),"report separates authored, fitted through and fitted branch lengths");
             Check(report.Contains("scale_gauge")&&report.Contains("advisory_findings"),"report includes gauge and diagnostics summary");
             var removable=loaded.layout.measurements.Single();loaded.layout.measurements.Remove(removable);Check(loaded.layout.measurements.Count==0,"measurement can be removed from saved model");
             string legacy=json.Replace("\"version\":6","\"version\":5");var old=LayoutPersistence.Deserialize(legacy);

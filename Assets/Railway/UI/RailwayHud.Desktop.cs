@@ -123,6 +123,7 @@ namespace ModelRailway
         {if(toolPanel.activeSelf&&currentTab==name)CloseToolPanel();else ShowTab(name);}
         public void CloseToolPanel()
         {
+            if(sim.PlanningMode)sim.ExitPlanningMode();
             toolPanel.SetActive(false);
             foreach(var image in tabImages.Values)image.color=Palette.Ink;
             EventSystem.current?.SetSelectedGameObject(null);

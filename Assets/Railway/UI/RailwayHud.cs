@@ -143,6 +143,7 @@ namespace ModelRailway
             if(name=="Stock")name="Rolling Stock";
             if(name=="Plan")name="Planning";
             if(!tabs.ContainsKey(name))return;
+            if(name!="Planning"&&sim.PlanningMode)sim.ExitPlanningMode();
             currentTab=name;
             foreach(var pair in tabs)pair.Value.SetActive(pair.Key==name);
             toolPanel.SetActive(true);

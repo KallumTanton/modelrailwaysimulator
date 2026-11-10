@@ -82,7 +82,7 @@ namespace ModelRailway
                     if(ctrl&&keyboard[keys.undo].wasPressedThisFrame){if(keyboard.shiftKey.isPressed)Redo();else Undo();}
                     else if(ctrl&&keyboard[keys.redo].wasPressedThisFrame)Redo();
                     if(ctrl&&keyboard[Key.S].wasPressedThisFrame)Save();
-                    if(keyboard[Key.Escape].wasPressedThisFrame){CancelPlacement();pendingDrag=null;}
+                    if(keyboard[Key.Escape].wasPressedThisFrame){if(PlanningMode){if(MeasurementPending)CancelMeasurement();else ExitPlanningMode();}else CancelPlacement();pendingDrag=null;}
                     if(keyboard[keys.delete].wasPressedThisFrame)DeleteSelected();
                     if(!ctrl)
                     {
@@ -136,6 +136,7 @@ namespace ModelRailway
                 }
                 if(mouse.leftButton.wasReleasedThisFrame)pendingDrag=null;
             }
+            UpdateMeasurementPreview();
             electrical.Solve(Layout,Session.controllers,Session.locomotives);
             if(!HasPlacement&&!Construction.Active)coupling.Tick(Session,dt);
             Present(dt);hud.Refresh();
