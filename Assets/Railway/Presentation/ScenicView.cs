@@ -63,7 +63,19 @@ namespace ModelRailway
         {
             Present(true);highlightRenderer.sharedMaterial=RailVisual.Material(proposal.Allowed?Palette.Accent:Palette.Fault);
             if(!socketDirection){var go=new GameObject("Proposed socket orientation");go.transform.SetParent(transform,false);socketDirection=go.AddComponent<LineRenderer>();socketDirection.positionCount=8;socketDirection.widthMultiplier=.004f;socketDirection.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;socketDirection.receiveShadows=false;}
-            socketDirection.gameObject.SetActive(proposal.targetId!=null);
+            socketDirection.gameObject.SetActive(proposal.targetId!=null||proposal.trackEdgeSnapped);
+            if(proposal.trackEdgeSnapped)
+            {
+                socketDirection.positionCount=2;socketDirection.widthMultiplier=.0025f;
+                var railEdge=proposal.socketPoint+proposal.trackSide*(proposal.trackGaugeMm/2+proposal.railOuterOffsetMm);
+                var scenicEdge=proposal.candidate.Position-proposal.trackSide*(proposal.candidate.Definition.widthMm/2);
+                double guideY=RailVisual.BoardTop+.004;
+                socketDirection.SetPosition(0,railEdge.Render(guideY));socketDirection.SetPosition(1,scenicEdge.Render(guideY));
+                if(!socketMaterial)socketMaterial=new Material(Shader.Find("Universal Render Pipeline/Unlit")){name="Scenic socket feedback"};
+                socketMaterial.color=proposal.Allowed?Palette.Accent:Palette.Fault;socketDirection.sharedMaterial=socketMaterial;
+                return;
+            }
+            socketDirection.positionCount=8;socketDirection.widthMultiplier=.004f;
             if(proposal.targetId==null)return;
             var socket=System.Linq.Enumerable.First(Model.Definition.Sockets,s=>s.id==proposal.sourceSocketId);
             var p=proposal.socketPoint;double yaw=Model.yawRadians+socket.outwardRadians;var dir=new MmPoint(0,25).Rotate(yaw);var side=new MmPoint(7,0).Rotate(yaw);

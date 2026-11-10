@@ -133,7 +133,7 @@ namespace ModelRailway
                 if(!Construction.Active&&pendingDrag!=null&&mouse.leftButton.isPressed&&!ui&&Vector2.Distance(pointerStart,mouse.position.ReadValue())>5)StartObjectDrag();
                 if(HasPlacement)
                 {
-                    if(PointerBoard(out var point))UpdatePlacement(point);
+                    if(PointerBoard(out var point))UpdatePlacement(point,heldScenic!=null&&keyboard.shiftKey.isPressed);
                     if(mouse.leftButton.wasReleasedThisFrame&&!ui)CommitPlacement();
                 }
                 if(mouse.leftButton.wasReleasedThisFrame)pendingDrag=null;

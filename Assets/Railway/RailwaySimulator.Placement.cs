@@ -37,13 +37,13 @@ namespace ModelRailway
         {
             var definition=ScenicCatalogue.Find(definitionId);if(definition==null)return;
             PreparePlacement("Place "+definition.label);heldScenic=new ScenicModel(definitionId);scenicPreview=View<ScenicView>(definition.label);scenicPreview.Build(heldScenic);
-            Message="Drag onto the board. Compatible scenic sockets snap together. Q / R rotates.";
+            Message="Drag onto the board. Compatible scenic sockets snap together. Hold Shift to align beside the nearest track. Q / R rotates.";
         }
         void PreparePlacement(string label)
         {
             CancelPlacement();BeginEdit(label);selected.Clear();primarySelection=null;deleteArmed=false;initialYaw=0;rotationRadians=0;grabOffset=default;reverseStock=false;existingHeld=false;valid=false;
         }
-        public void UpdatePlacement(MmPoint point)
+        public void UpdatePlacement(MmPoint point, bool alignScenicToTrack = false)
         {
             if(movement!=null)
             {
@@ -75,8 +75,12 @@ namespace ModelRailway
             }
             else if(heldScenic!=null)
             {
-                heldScenic.xMm=point.x-grabOffset.x;heldScenic.zMm=point.z-grabOffset.z;heldScenic.yawRadians=initialYaw+rotationRadians;
-                scenicProposal=ScenicSnapService.Propose(heldScenic,Session);valid=scenicProposal.Allowed;
+                var scenicRequest=heldScenic.Copy();
+                scenicRequest.xMm=point.x-grabOffset.x;scenicRequest.zMm=point.z-grabOffset.z;scenicRequest.yawRadians=initialYaw+rotationRadians;
+                scenicProposal=alignScenicToTrack
+                    ?ScenicSnapService.ProposeTrackEdge(scenicRequest,Session,scenicRequest.Position)
+                    :ScenicSnapService.Propose(scenicRequest,Session);
+                valid=scenicProposal.Allowed;
                 scenicPreview.Rebind(scenicProposal.candidate);scenicPreview.ShowProposal(scenicProposal);Message=scenicProposal.Description;
             }
         }

@@ -26,12 +26,18 @@ namespace ModelRailway.Editor
         public static string Station()
         {
             checks=0;var sim=Sim;Check(Application.isPlaying,"Play mode required");Check(sim.CreateTemplate("shunting-oval"),"Powered oval fixture");
-            Place("platform-straight",-150,378,Math.PI/2);Place("platform-straight",149,378,Math.PI/2);
-            Place("platform-ramp",375,378);Place("platform-ramp",-375,378);
-            Place("platform-shelter",60,378);Place("person-standing",15,378);Place("tree-round",200,0,0.73);
+            var snapTrack=sim.Layout.tracks[0];double snapAlong=snapTrack.RouteLength(0)/2;var snapPoint=snapTrack.Point(snapAlong,0);
+            var snapTangent=snapTrack.LocalTangent(snapAlong,0).Rotate(snapTrack.yawRadians);var snapNormal=new MmPoint(snapTangent.z,-snapTangent.x);
+            string beforeSnap=LayoutPersistence.Serialize(sim.Session);sim.BeginScenic("platform-straight");sim.UpdatePlacement(snapPoint+snapNormal*140,true);
+            var snapProposal=(ScenicProposal)typeof(RailwaySimulator).GetField("scenicProposal",Private).GetValue(sim);
+            Check(snapProposal.trackEdgeSnapped&&sim.Message.Contains("Rail edge"),"Shift placement previews an analytic rail-edge snap");
+            Check(beforeSnap==LayoutPersistence.Serialize(sim.Session),"Shift preview does not mutate the live layout");sim.CancelPlacement();
+            Place("platform-straight",-150,350,Math.PI/2);Place("platform-straight",149,350,Math.PI/2);
+            Place("platform-ramp",375,260);Place("platform-ramp",-375,260);
+            Place("platform-shelter",60,350);Place("person-standing",15,350);Place("tree-round",200,0,0.73);
             var tree=sim.Session.scenics.Last();Check(tree.yawRadians==0.73,"Free rotation preserves double yaw");
             string before=LayoutPersistence.Serialize(sim.Session);int history=sim.History.UndoCount;
-            sim.BeginScenic("platform-straight");sim.UpdatePlacement(new MmPoint(149,378));Check(sim.Message.Contains("occupied"),"Occupied socket explanation");
+            sim.BeginScenic("platform-straight");sim.UpdatePlacement(new MmPoint(149,350));Check(sim.Message.Contains("occupied"),"Occupied socket explanation");
             sim.CommitPlacement();Check(sim.HasPlacement&&sim.Session.scenics.Count==7,"Occupied socket commit blocked");sim.CancelPlacement();
             Check(LayoutPersistence.Serialize(sim.Session)==before&&sim.History.UndoCount==history,"Cancel/reject creates no edit");
             sim.SelectObject(tree);Field("pendingDrag",tree);Field("pointerBoardStart",tree.Position);Call("StartObjectDrag");Field("rotationRadians",0.2);sim.UpdatePlacement(new MmPoint(250,20));
@@ -40,13 +46,13 @@ namespace ModelRailway.Editor
             var after=LayoutPersistence.Serialize(sim.Session);Check(after!=before,"Existing move commits");sim.Undo();Check(LayoutPersistence.Serialize(sim.Session)==before,"Move undo");sim.Redo();Check(LayoutPersistence.Serialize(sim.Session)==after,"Move redo");
             double width=sim.Layout.widthMm;Place("coal-box",850,0);sim.ResizeBoard(1600,sim.Layout.depthMm);Check(sim.Layout.widthMm==width,"Scenery prevents invalid shrink");
             sim.ResizeBoard(2000,1400);Check(sim.Layout.widthMm==2000,"Valid resize");LayoutPersistence.Deserialize(LayoutPersistence.Serialize(sim.Session));sim.Undo();Check(sim.Layout.widthMm==width,"Resize undo");sim.Redo();
-            var rail=sim.Layout.tracks[0];sim.Layout.measurements.Add(new MeasurementAnnotation{label="Station reference",a=new MeasurementAnchor{trackId=rail.id,route=0,endpoint=1,distanceMm=rail.RouteLength(0)},b=new MeasurementAnchor{point=new MmPoint(150,378)}});
+            var rail=sim.Layout.tracks[0];sim.Layout.measurements.Add(new MeasurementAnnotation{label="Station reference",a=new MeasurementAnchor{trackId=rail.id,route=0,endpoint=1,distanceMm=rail.RouteLength(0)},b=new MeasurementAnchor{point=new MmPoint(150,350)}});
             string snapshot=LayoutPersistence.Serialize(sim.Session);bool existed=File.Exists(sim.SavePath);byte[] original=existed?File.ReadAllBytes(sim.SavePath):null;
             try {sim.Save();Check(File.ReadAllText(sim.SavePath)==snapshot,"Save command writes exact layout");sim.BeginScenic("bush");sim.UpdatePlacement(new MmPoint(0,0));sim.CommitPlacement();sim.Load();Check(LayoutPersistence.Serialize(sim.Session)==snapshot,"Load command restores station and anchors");}
             finally {if(existed)File.WriteAllBytes(sim.SavePath,original);else if(File.Exists(sim.SavePath))File.Delete(sim.SavePath);}
             sim.ExportCsv();string report=sim.ExportPlanningReport();Check(report.Contains("exported"),"Planning export command");
             string root=Path.GetDirectoryName(sim.CsvPath);foreach(string name in new[]{"garage-construction.csv","layout-planning.csv","layout-planning-tracks.csv","layout-planning-measurements.csv","layout-planning-scenics.csv","layout-planning-advisories.csv"})Check(File.Exists(Path.Combine(root,name))&&new FileInfo(Path.Combine(root,name)).Length>0,"Export "+name);
-            Check(PlatformAdvisories.Inspect(sim.Session,40).Count>0,"Live station proximity advisories");
+            Check(PlatformAdvisories.Inspect(sim.Session,60).Count>0,"Live station proximity advisories");
             sim.GetComponent<RailwayHud>().ShowTab("Scenics");sim.ResetCamera();sim.ToggleTopView();
             return "PASS: "+checks+" live station/editing/export assertions; temporary save restored.";
         }

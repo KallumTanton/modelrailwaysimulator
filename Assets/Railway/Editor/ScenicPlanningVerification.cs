@@ -16,7 +16,30 @@ namespace ModelRailway.Editor
             var a=new ScenicModel("platform-straight",new MmPoint(100,0));
             Check(ScenicSnapService.FitsBoard(a,s.layout),"Rotated rectangle must not use a bounding circle");
             a.yawRadians=Math.PI/2;Check(!ScenicSnapService.FitsBoard(a,s.layout),"Rotated footprint must fit board");
-            a.yawRadians=0;a.xMm=0;s.scenics.Add(a);
+            a.yawRadians=0;a.xMm=0;s.layout.widthMm=1800;s.layout.depthMm=1200;
+            var straight=new TrackModel(RailwayCatalogue.Track("s168"),new MmPoint(0,0));s.layout.tracks.Add(straight);
+            var cursor=new MmPoint(50,80);var snapped=ScenicSnapService.ProposeTrackEdge(new ScenicModel("platform-straight"),s,cursor);
+            Check(snapped.Allowed&&snapped.trackEdgeSnapped,"Shift track-edge proposal is accepted");
+            Near(snapped.candidate.yawRadians,0,1e-10,"Straight track alignment keeps its analytic tangent");
+            Near(snapped.candidate.xMm,74.45,1e-7,"Platform edge includes modeled rail outer width and clearance");
+            Near(snapped.candidate.zMm,80,1e-6,"Cursor position follows the nearest point along the straight");
+            var fittedEdge=snapped.candidate.Position.x-snapped.trackSide.x*snapped.candidate.Definition.widthMm/2;
+            var railEdge=snapped.socketPoint.x+snapped.trackSide.x*(snapped.trackGaugeMm/2+snapped.railOuterOffsetMm);
+            Near(Math.Abs(fittedEdge-railEdge),ScenicSnapService.DefaultTrackClearanceMm,1e-7,"Displayed gap equals configured rail-edge clearance");
+            Check(!s.scenics.Any(o=>o.id==snapped.candidate.id),"Track-edge preview does not mutate the session");
+            var tooClose=ScenicSnapService.Propose(new ScenicModel("platform-straight",new MmPoint(60,80)),s);
+            Check(!tooClose.Allowed&&tooClose.reason.Contains("rail-edge clearance"),"Free platform placement rejects insufficient rail clearance");
+            var clear=ScenicSnapService.Propose(new ScenicModel("platform-straight",new MmPoint(74.45,80)),s);
+            Check(clear.Allowed,"Free platform placement accepts the minimum rail clearance");
+            s.layout.tracks.Clear();var curve=new TrackModel(RailwayCatalogue.Track("r2-45"),new MmPoint(120,-60),0.37);s.layout.tracks.Add(curve);
+            double along=curve.RouteLength(0)*0.61;var curvePoint=curve.Point(along,0);var curveTangent=curve.LocalTangent(along,0).Rotate(curve.yawRadians);
+            var curveNormal=new MmPoint(curveTangent.z,-curveTangent.x);var curveCursor=curvePoint+curveNormal*140;
+            var curved=ScenicSnapService.ProposeTrackEdge(new ScenicModel("platform-straight"),s,curveCursor);
+            Check(curved.trackEdgeSnapped&&curved.trackLabel.Contains(curve.spec.label),"Curved route is selected from the cursor");
+            Check(!curved.Allowed&&curved.reason.Contains("rail-edge clearance"),"Long platform is rejected when its footprint crowds the tight curve");
+            Near((curved.candidate.Position-(curvePoint+curveNormal*(curved.trackGaugeMm/2+curved.railOuterOffsetMm+ScenicSnapService.DefaultTrackClearanceMm+40))).Length,0,1e-5,"Curved track offset follows analytic normal");
+            Near(Math.Abs(Math.Atan2(Math.Sin(curved.candidate.yawRadians-Math.Atan2(curveTangent.x,curveTangent.z)),Math.Cos(curved.candidate.yawRadians-Math.Atan2(curveTangent.x,curveTangent.z)))),0,1e-7,"Scenic yaw follows the curved route tangent");
+            s.layout.tracks.Clear();s.scenics.Add(a);
             var b=new ScenicModel("platform-straight",new MmPoint(0,300));s.scenics.Add(b);
             Check(!ScenicSnapService.PlatformOverlap(a,b),"Touching platform ends are allowed");
             b.zMm=299;Check(ScenicSnapService.PlatformOverlap(a,b),"Overlapping platform ends are rejected");b.zMm=300;
@@ -44,6 +67,7 @@ namespace ModelRailway.Editor
             Check(LayoutPersistence.Deserialize(LayoutPersistence.Serialize(legacy)).scenics[0].Definition.heightMm==45,"Legacy dimensions survive upgrade");
             return "PASS: "+checks+" scenic assertions: scenic footprint, platform overlap, occupied sockets, intentional overlap, anchor detach and persistence regressions";
         }
+        static void Near(double actual,double expected,double tolerance,string message)=>Check(Math.Abs(actual-expected)<=tolerance,message+": "+actual+" / "+expected);
         // Run in a disposable Play session. Focus is checked on the next frame.
         public static string PrepareLiveEditing()
         {

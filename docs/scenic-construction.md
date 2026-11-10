@@ -2,7 +2,7 @@
 
 Scenics opens categories for Trees, Foliage, People, Sheds, Platforms, Buildings and Trackside. Each category opens a scrolling object picker; there is no filtering. Track selection also scrolls. All objects remain primitive workshop prototypes.
 
-Drag a new object or drag an existing selection. Q/R rotates by 22.5 degrees; Escape cancels. Each accepted placement or move consumes one history entry. Previewing and rejected placements create none. Existing scenery stays unchanged in the authoritative session during a move preview. Commit validates the proposed pose against the current board and objects again.
+Drag a new object or drag an existing selection. Q/R rotates by 22.5 degrees; Escape cancels. Platforms and ramps need at least 25 mm between their footprint and the modeled outer rail edge; too-close placement or movement is rejected with a reason. Hold Shift during placement or movement to align the scenic object's long axis to the nearest analytic track route and move it along that route with the cursor. The nearest route point is refined in double millimetres; turnouts test every physical route. The scenic centre is offset by half its authored width, half the track gauge, the modeled 1.2 mm rail-head outer extent, and the 25 mm gap. The preview shows this gap and route in the status line. Without Shift, socket snapping works as before. Each accepted placement or move consumes one history entry. Previewing and rejected placements create none. Existing scenery stays unchanged in the authoritative session during a move preview. Commit validates the proposed pose against the current board and objects again.
 
 ## Socket placement
 
