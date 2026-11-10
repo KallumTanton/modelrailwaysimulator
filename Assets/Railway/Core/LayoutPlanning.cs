@@ -14,10 +14,12 @@ namespace ModelRailway
         public double distanceMm;
         public MmPoint point;
         public bool snapped;
+        public int endpoint=-1;
+        public void Detach(LayoutModel layout) { point=Resolve(layout);trackId=null;route=0;distanceMm=0;endpoint=-1;snapped=false; }
         public MmPoint Resolve(LayoutModel layout)
         {
             var track = string.IsNullOrEmpty(trackId) ? null : layout.tracks.Find(t => t.id == trackId);
-            return track == null ? point : track.Point(distanceMm, route);
+            return track == null ? point : endpoint>=0?track.End(endpoint).Position:track.Point(Math.Clamp(distanceMm,0,track.RouteLength(route)), route);
         }
     }
     [Serializable]
@@ -25,7 +27,7 @@ namespace ModelRailway
     {
         public string id = Guid.NewGuid().ToString("N");
         public string label = "Measurement";
-        public MeasurementAnchor a, b;
+        public MeasurementAnchor a=new MeasurementAnchor(), b=new MeasurementAnchor();
         public double DistanceMm(LayoutModel layout) => (a.Resolve(layout) - b.Resolve(layout)).Length;
     }
     public sealed class ClearanceFinding
@@ -67,6 +69,7 @@ namespace ModelRailway
                         message="Sampled analytic track centrelines approach within the advisory threshold; rolling-stock clearance is not assessed." });
                 }
             }
+            if(layout.session!=null)result.AddRange(PlatformAdvisories.Inspect(layout.session,trackThresholdMm));
             return result;
         }
     }
@@ -76,7 +79,7 @@ namespace ModelRailway
         static string Q(string x)=>"\""+(x??"").Replace("\"","\"\"")+"\"";
         public static string Csv(LayoutModel layout)
         {
-            var b=new StringBuilder("kind,id,quantity,nominal_length_mm,fitted_through_length_mm,fitted_branch_length_mm,radius_mm,turnout_type,fitting_adjustment_mm\n");
+            var b=new StringBuilder("kind,id,quantity,nominal_length_mm_per_piece_or_summary_total,mean_fitted_through_length_mm,mean_fitted_branch_length_mm,radius_or_gauge_mm,turnout_type,total_fitting_adjustment_mm\n");
             foreach(var g in layout.tracks.GroupBy(t=>t.spec.id)) { var t=g.First(); b.Append("track,").Append(Q(g.Key)).Append(',').Append(g.Count()).Append(',').Append(N(t.spec.LengthMm)).Append(',').Append(N(g.Sum(x=>x.RouteLength(0))/g.Count())).Append(',').Append(N(t.spec.IsPoint?g.Sum(x=>x.RouteLength(1))/g.Count():0)).Append(',').Append(N(t.spec.radiusMm)).Append(',').Append(Q(t.spec.IsPoint?t.spec.label:"")).Append(',').Append(N(g.Sum(x=>x.jointAdjustmentsMm.Sum())/2)).Append('\n'); }
             foreach(var g in layout.tracks.GroupBy(t=>t.spec.scaleId))b.Append("scale_gauge,").Append(Q(g.Key)).Append(',').Append(g.Count()).Append(",,,,").Append(N(RailwayCatalogue.Scale(g.Key).gaugeMm)).Append(",,\n");
             b.Append("board,width,1,").Append(N(layout.widthMm)).Append(",,,,,\nboard,depth,1,").Append(N(layout.depthMm)).Append(",,,,,\n");
@@ -87,7 +90,7 @@ namespace ModelRailway
             foreach(var t in layout.tracks)if(seen.Add(t)){var component=layout.Component(t);seen.UnionWith(component);circuits++;}
             int turnouts=layout.tracks.Count(t=>t.spec.IsPoint);double adjustments=layout.tracks.Sum(t=>t.jointAdjustmentsMm.Sum())/2;
             double budget=layout.tracks.Count==0?0:layout.tracks.Min(t=>layout.fitting.Resolve(t).maximumCircuitAdjustmentMm);
-            b.Append("summary,authored_length,1,").Append(N(nominal)).Append(",,,,,\nsummary,fitted_through_route_length,1,").Append(N(fittedThrough)).Append(",,,,,\nsummary,fitted_branch_route_length,1,").Append(N(fittedBranch)).Append(",,,,,\nsummary,turnouts,").Append(turnouts).Append(",,,,,,\nsummary,fitted_joint_adjustment,1,").Append(N(adjustments)).Append(",,,,,\nsummary,open_endpoints,").Append(open).Append(",,,,,,\nsummary,track_components,").Append(circuits).Append(",,,,,,\n");
+            b.Append("summary_total,authored_length,1,").Append(N(nominal)).Append(",,,,,\nsummary_total,fitted_through_route_length,1,").Append(N(fittedThrough)).Append(",,,,,\nsummary_total,fitted_branch_route_length,1,").Append(N(fittedBranch)).Append(",,,,,\nsummary,turnouts,").Append(turnouts).Append(",,,,,,\nsummary_total,fitted_joint_adjustment,1,").Append(N(adjustments)).Append(",,,,,\nsummary,open_endpoints,").Append(open).Append(",,,,,,\nsummary,track_components,").Append(circuits).Append(",,,,,,\n");
             b.Append("summary,minimum_circuit_fitting_budget,1,").Append(N(budget)).Append(",,,,,\n");
             foreach(var t in layout.tracks)for(int e=0;e<t.links.Length;e++)if(!t.links[e].HasValue)b.Append("open_endpoint,").Append(Q(t.id+":"+e)).Append(",1,,,,,,\n");
             b.Append("diagnostic,track_threshold_mm,1,").Append(N(layout.trackClearanceThresholdMm)).Append(",,,,,\ndiagnostic,edge_threshold_mm,1,").Append(N(layout.edgeClearanceThresholdMm)).Append(",,,,,\n");

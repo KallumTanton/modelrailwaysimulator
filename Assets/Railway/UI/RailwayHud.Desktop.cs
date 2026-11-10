@@ -45,7 +45,7 @@ namespace ModelRailway
                 tabImages[name]=button.GetComponent<UnityEngine.UI.Image>();
             }
             Panel("Future tools divider",railContent,18,465,60,1,Palette.Muted);
-            Text("Future tools",railContent,"LATER",8,476,80,24,11,Palette.Muted).alignment=TextAlignmentOptions.Center;
+            Text("Scenery tools",railContent,"SCENERY",8,476,80,24,11,Palette.Muted).alignment=TextAlignmentOptions.Center;
             var sceneryButton=Button("Scenics tool",railContent,"Scenics",4,504,88,46,()=>ToggleTool("Scenics"),Palette.Ink);
             var sceneryLabel=sceneryButton.GetComponentInChildren<TMP_Text>();sceneryLabel.fontSize=11;sceneryLabel.alignment=TextAlignmentOptions.Center;
             sceneryLabel.rectTransform.anchoredPosition=Vector2.zero;sceneryLabel.rectTransform.sizeDelta=new Vector2(88,46);

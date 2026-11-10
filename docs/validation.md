@@ -57,3 +57,39 @@ Visual implementation followed the requested primitive scope: warm hardwood, sag
 
 Unity documentation consulted: GameObject.CreatePrimitive for 6000.6 and the uGUI multiple-resolution canvas guidance. Dimensional primary-source links are in README.md.
 
+
+## Scenic construction and planning deliverables — 10 November 2026
+
+All three milestones were implemented and checked in order. The editing-reliability milestone passed its footprint/occupancy/anchor core checks and live resize, reload, dynamic field focus and 30-row list checks before scenic construction began. Scenic construction passed its proposal/commit, legacy geometry and station-history checks, plus all eight existing suites, before planning deliverables began.
+
+Final full core regression run: **3,962 assertions passed**.
+
+| Suite | Assertions |
+|---|---:|
+| RailwayVerification | 583 |
+| RailwayFeatureVerification | 251 |
+| TurnoutVerification | 617 |
+| ConductionViewVerification | 128 |
+| TemplateVerification | 610 |
+| TrackFittingVerification | 290 |
+| ConstructionVerification | 1,340 |
+| PlanningVerification | 12 |
+| ScenicPlanningVerification | 21 |
+| PlanningDeliverablesVerification | 110 |
+
+Unity CLI compilation completed with zero errors and zero warnings. No packages were added. The retained tests cover rotated rectangular footprints, platform contact/overlap, occupied sockets, isolated and stale proposals, high-end-only ramps, intentional platform props, legacy geometry preservation, exact save/load, fitting/movement anchors, import rejection, quoted CSV field counts and full-precision values.
+
+`ScenicPlanningLiveVerification.Station()` passed **32 assertions**, exercising a station beside the shunting oval, scenery rotation and existing-object movement, preview isolation, occupied-socket commit rejection, cancel, undo/redo, rejected/accepted board resizing, actual Save/Load commands, and all six output CSV paths. The original save file was restored in a finally block. The fixture was run again successfully after improving the socket marker material.
+
+Additional live checks passed:
+
+- A 31-measurement Planning list reached its final rows; its content bounds expanded correctly.
+- A generated measurement-label field held focus. Queued D, Delete, R, U, T and Up-arrow keys did not change the layout/controller snapshot while frames advanced.
+- A powered locomotive and two coupled wagons moved on the analytic oval. Frame and simulation counters advanced from **5,612 to 7,225**; every vehicle remained occupiable and both couplings remained present.
+- Moving then deleting an isolated referenced track preserved the annotation's latest position. Undo restored its reference and redo restored the fixed point. This check is retained as `DeletionAnchors()`.
+- Close captures of accepted and occupied socket proposals were inspected. Lit line rendering initially obscured the marker; it was changed to an unlit material with shadows disabled and checked again. The source/target IDs, yaw and rejection reason remain in the status line.
+- Console queries from the baseline cursor returned no new errors; final ground truth showed zero current console errors and warnings. Earlier failed test-fixture entries remain in the Editor's historical log and were not presented as new application errors.
+
+Local captures (ignored): `Temp/milestone-one.png`, `Temp/milestone-two-station.png`, `Temp/final-planning.png`, `Temp/final-socket-feedback.png`, `Temp/final-ready-socket.png`. Temporary Play layouts were discarded on exit. Library, Temp, Logs and Artifacts remain ignored; nothing was committed or pushed.
+
+Remaining limits: scenic geometry is primitive and approximate. Scenic connections/support relationships and group movement are not persistent; props stay where placed when supporting platforms move. Automatic support height applies to straight platforms only. General scenery collision and vehicle swept-volume clearance are not implemented. Platform advisories use 5 mm centreline sampling with up to 2.5 mm minimum-distance uncertainty, ignore height/gauge/vehicle envelope and do not certify clearance. Individual CSV files are replaced atomically, but the whole bundle is not transactional across disk failures. Very large lists are scrollable but not virtualized.

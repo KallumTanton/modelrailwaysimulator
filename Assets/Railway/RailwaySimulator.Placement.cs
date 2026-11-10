@@ -7,6 +7,7 @@ namespace ModelRailway
     {
         TrackModel heldTrack;ControllerModel heldController;RollingStockModel heldStock;UncouplingRampModel heldRamp;ScenicModel heldScenic;
         TrackView trackPreview;ControllerView controllerPreview;RollingStockView stockPreview;UncouplingRampView rampPreview;ScenicView scenicPreview;
+        ScenicProposal scenicProposal;
         bool existingHeld,valid,connecting,reverseStock;
         public void BeginTrack(TrackDefinition definition)
         {
@@ -40,7 +41,7 @@ namespace ModelRailway
         }
         void PreparePlacement(string label)
         {
-            CancelPlacement();BeginEdit(label);selected.Clear();primarySelection=null;deleteArmed=false;rotationRadians=0;grabOffset=default;reverseStock=false;existingHeld=false;valid=false;
+            CancelPlacement();BeginEdit(label);selected.Clear();primarySelection=null;deleteArmed=false;initialYaw=0;rotationRadians=0;grabOffset=default;reverseStock=false;existingHeld=false;valid=false;
         }
         public void UpdatePlacement(MmPoint point)
         {
@@ -75,13 +76,13 @@ namespace ModelRailway
             else if(heldScenic!=null)
             {
                 heldScenic.xMm=point.x-grabOffset.x;heldScenic.zMm=point.z-grabOffset.z;heldScenic.yawRadians=initialYaw+rotationRadians;
-                ScenicSnapService.Snap(heldScenic,Session.scenics);
-                valid=ScenicSnapService.FitsBoard(heldScenic,Layout);
-                if(valid)scenicPreview.Present(true);else scenicPreview.Preview(heldScenic.Position,false);
+                scenicProposal=ScenicSnapService.Propose(heldScenic,Session);valid=scenicProposal.Allowed;
+                scenicPreview.Rebind(scenicProposal.candidate);scenicPreview.ShowProposal(scenicProposal);Message=scenicProposal.Description;
             }
         }
         public void CommitPlacement()
         {
+            if(heldScenic!=null){valid=scenicProposal!=null&&ScenicSnapService.Validate(scenicProposal,Session)==null;if(!valid){Message=scenicProposal==null?"Move onto the board first.":ScenicSnapService.Validate(scenicProposal,Session);return;}}
             if(heldTrack!=null)valid=AssessDrag().Allowed;
             if(!valid){Message=heldTrack!=null?dragAssessment.message:"Invalid placement: keep track on the board, stock on clear rails, and ramps on straight track.";return;}
             if(movement!=null){int count=movement.tracks.Count;movement.Connect(Layout);movement=null;Message=Layout.lastFitting?.message??("Moved "+count+" connected pieces together.");}
@@ -104,7 +105,7 @@ namespace ModelRailway
                 selected.Add(heldStock.id);Message="Rolling stock placed. Tension locks couple when compatible ends meet.";
             }
             else if(heldRamp!=null){if(!existingHeld)Session.ramps.Add(heldRamp);selected.Add(heldRamp.id);Message="Ramp placed. Stop slack couplers over a raised ramp to uncouple; U toggles.";}
-            else if(heldScenic!=null){if(!existingHeld)Session.scenics.Add(heldScenic);selected.Add(heldScenic.id);primarySelection=heldScenic.id;Message=heldScenic.Definition.label+" placed.";}
+            else if(heldScenic!=null){if(!ScenicSnapService.Commit(scenicProposal,Session)){Message=scenicProposal.reason;return;}selected.Add(heldScenic.id);primarySelection=heldScenic.id;Message=heldScenic.Definition.label+" placed.";}
             ClearHeld();FinishEdit();
         }
         public void CancelPlacement()
@@ -117,8 +118,9 @@ namespace ModelRailway
         {
             if(!existingHeld)
             {
-                RemovePreview(trackPreview);RemovePreview(controllerPreview);RemovePreview(stockPreview);RemovePreview(rampPreview);RemovePreview(scenicPreview);
+                RemovePreview(trackPreview);RemovePreview(controllerPreview);RemovePreview(stockPreview);RemovePreview(rampPreview);
             }
+            RemovePreview(scenicPreview);scenicProposal=null;
             heldTrack=null;heldController=null;heldStock=null;heldRamp=null;heldScenic=null;trackPreview=null;controllerPreview=null;stockPreview=null;rampPreview=null;scenicPreview=null;
             dragAssessment=null;dragState=dragPose=null;
             movement=null;existingHeld=false;valid=false;grabOffset=default;rotationRadians=0;

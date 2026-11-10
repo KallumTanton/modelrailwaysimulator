@@ -33,7 +33,7 @@ namespace ModelRailway
                 measurementPreviewLine=measurementPreviewObject.AddComponent<LineRenderer>();measurementPreviewLine.positionCount=2;measurementPreviewLine.widthMultiplier=.002f;measurementPreviewLine.sharedMaterial=RailVisual.Material(Palette.Accent);
                 var label=new GameObject("Preview label");label.transform.SetParent(measurementPreviewObject.transform,false);measurementPreviewLabel=label.AddComponent<TMPro.TextMeshPro>();measurementPreviewLabel.fontSize=3;measurementPreviewLabel.color=Palette.Accent;measurementPreviewLabel.alignment=TMPro.TextAlignmentOptions.Center;
             }
-            var a=measuringFrom.point;var b=measuringPreview.point;measurementPreviewLine.SetPosition(0,a.Render(1.06));measurementPreviewLine.SetPosition(1,b.Render(1.06));
+            var a=measuringFrom.Resolve(Layout);var b=measuringPreview.Resolve(Layout);measurementPreviewLine.SetPosition(0,a.Render(1.06));measurementPreviewLine.SetPosition(1,b.Render(1.06));
             measurementPreviewLabel.text=FormatLength((a-b).Length);measurementPreviewLabel.transform.position=((a+b)*.5).Render(1.08);measurementPreviewLabel.transform.rotation=viewCamera.transform.rotation;measurementPreviewObject.SetActive(true);
             if(measuringPreview.snapped)
             {
@@ -53,7 +53,7 @@ namespace ModelRailway
                 return new MeasurementAnchor{point=p,snapped=d<=25};
             }
             var x=best.Value;int route=x.end==0?x.track.selectedRoute:x.end==2?1:0;
-            return new MeasurementAnchor{trackId=x.track.id,route=route,distanceMm=x.end==0?0:x.track.RouteLength(route),point=x.Position,snapped=true};
+            return new MeasurementAnchor{trackId=x.track.id,route=route,endpoint=x.end,distanceMm=x.end==0?0:x.track.RouteLength(route),point=x.Position,snapped=true};
         }
         void PlanningClick()
         {
@@ -65,11 +65,11 @@ namespace ModelRailway
         }
         public void RemoveMeasurement(string id)
         {var m=Layout.measurements.FirstOrDefault(x=>x.id==id);if(m==null)return;string before=LayoutPersistence.Serialize(Session);Layout.measurements.Remove(m);History.Record("Remove measurement",before,LayoutPersistence.Serialize(Session));SyncPlanningViews();}
-        public void RenameMeasurement(string id,string label){var m=Layout.measurements.FirstOrDefault(x=>x.id==id);if(m==null||string.IsNullOrWhiteSpace(label)||m.label==label)return;string before=LayoutPersistence.Serialize(Session);m.label=label.Trim();History.Record("Rename measurement",before,LayoutPersistence.Serialize(Session));}
+        public void RenameMeasurement(string id,string label){var m=Layout.measurements.FirstOrDefault(x=>x.id==id);if(m==null||string.IsNullOrWhiteSpace(label)||label.Length>512||m.label==label)return;string before=LayoutPersistence.Serialize(Session);m.label=label.Trim();History.Record("Rename measurement",before,LayoutPersistence.Serialize(Session));}
         public void SetClearanceThresholds(double track,double edge)
         {if(!double.IsFinite(track)||!double.IsFinite(edge)||track<0||edge<0){Message="Clearance thresholds must be non-negative millimetres.";return;}string before=LayoutPersistence.Serialize(Session);Layout.trackClearanceThresholdMm=track;Layout.edgeClearanceThresholdMm=edge;History.Record("Change planning thresholds",before,LayoutPersistence.Serialize(Session));hud.Refresh();}
         public string ExportPlanningReport()
-        {try{var path=Path.Combine(Application.persistentDataPath,"Layouts","layout-planning.csv");LayoutPersistence.SaveAtomic(path,ConstructionReport.Csv(Layout));return Message="Planning report exported: "+path;}catch(Exception e){return Message="Planning report failed: "+e.Message;}}
+        {try{var path=Path.Combine(Application.persistentDataPath,"Layouts","layout-planning.csv");PlanningDeliverables.Export(Session,path);return Message="Planning report exported: "+path;}catch(Exception e){return Message="Planning report failed: "+e.Message;}}
         public IReadOnlyList<ClearanceFinding> PlanningFindings
         {get{if(cachedPlanningFindings==null||TickCount-lastPlanningCheck>=30){cachedPlanningFindings=LayoutDiagnostics.Inspect(Layout,Layout.trackClearanceThresholdMm,Layout.edgeClearanceThresholdMm);lastPlanningCheck=TickCount;}return cachedPlanningFindings;}}
         public void SelectFinding(ClearanceFinding f){var t=Layout.tracks.Find(x=>x.id==f.firstTrackId);if(t==null)return;selected.Clear();selected.Add(t.id);primarySelection=t.id;if(f.secondTrackId!=null){selected.Add(f.secondTrackId);}selectedFindingTrackId=f.firstTrackId;selectedFindingSecondId=f.secondTrackId;if(!findingMarker){findingMarker=GameObject.CreatePrimitive(PrimitiveType.Sphere);findingMarker.name="Selected clearance finding";Destroy(findingMarker.GetComponent<Collider>());findingMarker.transform.SetParent(entities,false);findingMarker.transform.localScale=Vector3.one*.026f;findingMarker.GetComponent<Renderer>().sharedMaterial=RailVisual.Material(Palette.Fault);}findingMarker.transform.position=f.location.Render(1.08);hud.ShowPose();Message=f.message+" "+f.distanceMm.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture)+" mm.";}

@@ -63,7 +63,7 @@ namespace ModelRailway
                 heldStock=s;Session.couplings.RemoveAll(link=>link.a==s||link.b==s);s.dragging=true;s.speedMmPerSecond=0;stockPreview=stockViews[s.id];reverseStock=s.cursor.forward<0;
             }
             else if(model is UncouplingRampModel ramp){heldRamp=ramp;rampPreview=rampViews[ramp.id];}
-            else if(model is ScenicModel scenic){heldScenic=scenic;scenicPreview=scenicViews[scenic.id];grabOffset=pointerBoardStart-scenic.Position;initialYaw=scenic.yawRadians;rotationRadians=0;}
+            else if(model is ScenicModel scenic){heldScenic=scenic.Copy();scenicPreview=View<ScenicView>("Moving scenic");scenicPreview.Build(heldScenic);scenicViews[scenic.id].gameObject.SetActive(false);grabOffset=pointerBoardStart-scenic.Position;initialYaw=scenic.yawRadians;rotationRadians=0;}
         }
         public void BeginMoveSelection(TrackModel anchor)
         {
@@ -125,6 +125,7 @@ namespace ModelRailway
                 History.Record("Disconnect selected track",before,LayoutPersistence.Serialize(Session));deleteArmed=true;
                 Message="Detached "+joins+" boundary join(s). Selected pieces remain together. Press Delete again to remove.";return;
             }
+            foreach(var m in Layout.measurements)foreach(var a in new[]{m.a,m.b})if(tracks.Any(t=>t.id==a.trackId))a.Detach(Layout);
             foreach(var t in tracks)Layout.Disconnect(t);
             Layout.tracks.RemoveAll(t=>tracks.Contains(t));
             foreach(var controller in Session.controllers)if(controller.feeder!=null&&tracks.Contains(controller.feeder))controller.feeder=null;

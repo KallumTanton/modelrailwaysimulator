@@ -1,0 +1,12 @@
+using System.Globalization;
+namespace ModelRailway
+{
+    public sealed class ScenicProposal
+    {
+        public ScenicModel candidate;
+        public string sourceSocketId,targetId,targetSocketId,reason;
+        public MmPoint socketPoint;
+        public bool Allowed=>reason==null;
+        public string Description=>(targetId==null?"Free placement":sourceSocketId+" → "+targetId.Substring(0,System.Math.Min(6,targetId.Length))+":"+targetSocketId)+" | yaw "+candidate.yawRadians.ToString("0.###",CultureInfo.InvariantCulture)+" rad | "+(reason??"Ready. Q/R rotates; Esc cancels.");
+    }
+}

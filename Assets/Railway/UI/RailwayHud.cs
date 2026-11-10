@@ -26,7 +26,15 @@ namespace ModelRailway
         CanvasGroup workshopInput;
         TMP_Text templateFeedback;
         public bool ModalOpen=>templatesModal!=null&&templatesModal.activeSelf;
-        public bool InputFocused=>(width!=null&&width.isFocused)||(depth!=null&&depth.isFocused)||(poseX!=null&&poseX.isFocused)||(poseZ!=null&&poseZ.isFocused)||(poseYaw!=null&&poseYaw.isFocused)||(historyLimit!=null&&historyLimit.isFocused)||(jointLimit!=null&&jointLimit.isFocused)||(circuitLimit!=null&&circuitLimit.isFocused)||(catalogueSearch!=null&&catalogueSearch.isFocused);
+        readonly List<TMP_InputField> textInputs=new List<TMP_InputField>();
+        public bool InputFocused { get {
+            textInputs.RemoveAll(f=>!f);
+            if(textInputs.Any(f=>f.isActiveAndEnabled&&f.isFocused))return true;
+            var events=UnityEngine.EventSystems.EventSystem.current;if(!events)return false;
+            var selected=events.currentSelectedGameObject;if(!selected)return false;
+            var tmp=selected.GetComponentInParent<TMP_InputField>();var legacy=selected.GetComponentInParent<UnityEngine.UI.InputField>();
+            return tmp&&tmp.isFocused||legacy&&legacy.isFocused;
+        } }
         UnityEngine.UI.Image left,off,right;
         string currentTab="Track"; ControllerModel lastController;
         static readonly CultureInfo Invariant=CultureInfo.InvariantCulture;
@@ -57,7 +65,7 @@ namespace ModelRailway
             var text=Text("Value",area,value,0,0,w-14,33,16);text.alignment=TextAlignmentOptions.MidlineLeft;
             field.textViewport=area;field.textComponent=(TextMeshProUGUI)text;field.text=value;
             field.contentType=TMP_InputField.ContentType.Standard;field.characterLimit=80;field.lineType=TMP_InputField.LineType.SingleLine;
-            field.selectionColor=Palette.Green;return field;
+            field.selectionColor=Palette.Green;textInputs.Add(field);return field;
         }
         UnityEngine.UI.Button DragButton(Transform parent,string label,float y,Action action)
         {

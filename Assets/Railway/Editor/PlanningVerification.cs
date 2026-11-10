@@ -21,7 +21,7 @@ namespace ModelRailway.Editor
             Check(Math.Abs(m.DistanceMm(s.layout)-(m.a.Resolve(s.layout)-m.b.Resolve(s.layout)).Length)<1e-10,"measurement uses analytic doubles");
             s.layout.trackClearanceThresholdMm=42.5;s.layout.edgeClearanceThresholdMm=20.25;
             string json=LayoutPersistence.Serialize(s);var loaded=LayoutPersistence.Deserialize(json);
-            Check(LayoutPersistence.Serialize(loaded)==json,"version seven measurement and threshold round trip");
+            Check(LayoutPersistence.Serialize(loaded)==json,"version eight measurement and threshold round trip");
             Check(loaded.layout.measurements.Single().DistanceMm(loaded.layout)>0,"annotation restores");
             Check(loaded.layout.trackClearanceThresholdMm==42.5&&loaded.layout.edgeClearanceThresholdMm==20.25,"diagnostic thresholds restore");
             Check(ConstructionReport.Csv(loaded.layout).Contains("r2-45")&&ConstructionReport.Csv(loaded.layout).Contains("nominal_length_mm"),"report exports inventory in CSV");
@@ -30,9 +30,9 @@ namespace ModelRailway.Editor
             Check(report.Contains("authored_length")&&report.Contains("fitted_through_route_length")&&report.Contains("fitted_branch_route_length"),"report separates authored, fitted through and fitted branch lengths");
             Check(report.Contains("scale_gauge")&&report.Contains("advisory_findings"),"report includes gauge and diagnostics summary");
             var removable=loaded.layout.measurements.Single();loaded.layout.measurements.Remove(removable);Check(loaded.layout.measurements.Count==0,"measurement can be removed from saved model");
-            string legacy=json.Replace("\"version\":7","\"version\":5");var old=LayoutPersistence.Deserialize(legacy);
+            string legacy=json.Replace("\"version\":8","\"version\":5");var old=LayoutPersistence.Deserialize(legacy);
             Check(old.layout.measurements.Count==0&&old.layout.trackClearanceThresholdMm==40,"version five migrates with planning defaults");
-            return "PASS: "+checks+" planning assertions: analytic measurements, v7 round trip, v5 migration, diagnostics and report export.";
+            return "PASS: "+checks+" planning assertions: analytic measurements, v8 round trip, v5 migration, diagnostics and report export.";
         }
     }
 }
