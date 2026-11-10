@@ -27,14 +27,15 @@ namespace ModelRailway
         public LayoutModel Layout=>Session.layout;
         public ControllerModel ActiveController=>Session.controllers.Count==0?null:Session.controllers[Math.Clamp(activeController,0,Session.controllers.Count-1)];
         public TrackModel SelectedTrack=>Layout.tracks.FirstOrDefault(t=>t.id==primarySelection&&selected.Contains(t.id))??Layout.tracks.FirstOrDefault(t=>selected.Contains(t.id));
+        public ScenicModel SelectedScenic=>Session.scenics.FirstOrDefault(s=>s.id==primarySelection&&selected.Contains(s.id))??Session.scenics.FirstOrDefault(s=>selected.Contains(s.id));
         public IEnumerable<TrackModel> SelectedTracks=>Layout.tracks.Where(t=>selected.Contains(t.id));
         public IReadOnlyCollection<string> SelectedIds=>selected;
         public string Message { get; private set; }="Choose a board size, then drag from the catalogue.";
         public int ViewMode { get; private set; }
         public double ElapsedSimulation { get; private set; }
         public int TickCount { get; private set; }
-        public bool HasPlacement=>heldTrack!=null||heldController!=null||heldStock!=null||heldRamp!=null||movement!=null;
-        public string PlacementName=>heldTrack?.spec.label??heldStock?.Label??(heldController!=null?"Analogue controller":heldRamp!=null?"Uncoupling ramp":movement!=null?"Moving circuit":connecting?"Select feeder":"Select / drag");
+        public bool HasPlacement=>heldTrack!=null||heldController!=null||heldStock!=null||heldRamp!=null||heldScenic!=null||movement!=null;
+        public string PlacementName=>heldTrack?.spec.label??heldStock?.Label??heldScenic?.Definition?.label??(heldController!=null?"Analogue controller":heldRamp!=null?"Uncoupling ramp":movement!=null?"Moving circuit":connecting?"Select feeder":"Select / drag");
         public string SavePath=>Path.Combine(Application.persistentDataPath,"Layouts","garage-layout.json");
         public string CsvPath=>Path.Combine(Application.persistentDataPath,"Layouts","garage-construction.csv");
         public LayoutHistory History { get; }=new LayoutHistory();
@@ -42,6 +43,7 @@ namespace ModelRailway
         readonly Dictionary<string,ControllerView> controllerViews=new Dictionary<string,ControllerView>();
         readonly Dictionary<string,RollingStockView> stockViews=new Dictionary<string,RollingStockView>();
         readonly Dictionary<string,UncouplingRampView> rampViews=new Dictionary<string,UncouplingRampView>();
+        readonly Dictionary<string,ScenicView> scenicViews=new Dictionary<string,ScenicView>();
         readonly HashSet<string> selected=new HashSet<string>();
         readonly IElectricalSystem electrical=new AnalogueDcSystem();
         readonly CouplingSystem coupling=new CouplingSystem();
@@ -75,7 +77,7 @@ namespace ModelRailway
             if(mouse!=null&&keyboard!=null)
             {
                 bool ui=EventSystem.current!=null&&EventSystem.current.IsPointerOverGameObject();
-                var input=EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>();bool typing=input!=null&&input.isFocused;
+                bool typing=hud!=null&&hud.InputFocused;
                 if(!typing)
                 {
                     bool ctrl=keyboard.ctrlKey.isPressed;
@@ -161,6 +163,7 @@ namespace ModelRailway
             foreach(var v in controllerViews.Values)v.Present(v.Model==ActiveController,selected.Contains(v.Model.id));
             foreach(var v in stockViews.Values)if(v.Model!=heldStock)v.Present(dt,Session,selected.Contains(v.Model.id));
             foreach(var v in rampViews.Values)if(v.Model!=heldRamp)v.Present(selected.Contains(v.Model.id));
+            foreach(var v in scenicViews.Values)if(v.Model!=heldScenic)v.Present(selected.Contains(v.Model.id));
             if(trackPreview)trackPreview.Present(ViewMode,true,valid,true);
             if(controllerPreview)controllerPreview.Present(true);
             PresentConstruction();
@@ -172,7 +175,8 @@ namespace ModelRailway
             Sync(controllerViews,Session.controllers,c=>c.id,(v,c)=>v.Rebind(c),c=>{var v=View<ControllerView>("Analogue controller");v.Build(c);return v;});
             Sync(stockViews,Session.Stock,s=>s.id,(v,s)=>v.Rebind(s),s=>{RollingStockView v=s.Powered?(RollingStockView)View<LocomotiveView>(s.Label):View<WagonView>(s.Label);v.Build(s);return v;});
             Sync(rampViews,Session.ramps,r=>r.id,(v,r)=>v.Rebind(r),r=>{var v=View<UncouplingRampView>("Uncoupling ramp");v.Build(r);return v;});
-            var ids=new HashSet<string>(Layout.tracks.Select(t=>t.id).Concat(Session.controllers.Select(c=>c.id)).Concat(Session.Stock.Select(s=>s.id)).Concat(Session.ramps.Select(r=>r.id)));
+            Sync(scenicViews,Session.scenics,s=>s.id,(v,s)=>v.Rebind(s),s=>{var v=View<ScenicView>(s.Definition.label);v.Build(s);return v;});
+            var ids=new HashSet<string>(Layout.tracks.Select(t=>t.id).Concat(Session.controllers.Select(c=>c.id)).Concat(Session.Stock.Select(s=>s.id)).Concat(Session.ramps.Select(r=>r.id)).Concat(Session.scenics.Select(s=>s.id)));
             selected.IntersectWith(ids);hud?.ShowPose();
         }
         static void Sync<T,V>(Dictionary<string,V> views,IEnumerable<T> models,Func<T,string> id,Action<V,T> bind,Func<T,V> build) where V:Component

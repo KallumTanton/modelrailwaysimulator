@@ -26,6 +26,7 @@ namespace ModelRailway
         CanvasGroup workshopInput;
         TMP_Text templateFeedback;
         public bool ModalOpen=>templatesModal!=null&&templatesModal.activeSelf;
+        public bool InputFocused=>(width!=null&&width.isFocused)||(depth!=null&&depth.isFocused)||(poseX!=null&&poseX.isFocused)||(poseZ!=null&&poseZ.isFocused)||(poseYaw!=null&&poseYaw.isFocused)||(historyLimit!=null&&historyLimit.isFocused)||(jointLimit!=null&&jointLimit.isFocused)||(circuitLimit!=null&&circuitLimit.isFocused)||(catalogueSearch!=null&&catalogueSearch.isFocused);
         UnityEngine.UI.Image left,off,right;
         string currentTab="Track"; ControllerModel lastController;
         static readonly CultureInfo Invariant=CultureInfo.InvariantCulture;
@@ -156,7 +157,8 @@ namespace ModelRailway
         public void ShowPose()
         {
             if(selection==null)return;
-            var t=sim.SelectedTrack;selection.text=t==null?"EXACT POSE / no selection":"EXACT POSE / "+t.spec.label;
+            var t=sim.SelectedTrack;var scenic=sim.SelectedScenic;
+            selection.text=t!=null?"EXACT POSE / "+t.spec.label:scenic!=null?"SCENIC / "+scenic.Definition.label:"EXACT POSE / no selection";
             if(t==null)return;
             poseX.SetTextWithoutNotify(t.origin.x.ToString("R",Invariant));poseZ.SetTextWithoutNotify(t.origin.z.ToString("R",Invariant));
             poseYaw.SetTextWithoutNotify((t.yawRadians*180/Math.PI).ToString("R",Invariant));
@@ -168,7 +170,7 @@ namespace ModelRailway
             RefreshPlanning();
             modeText.text=sim.ViewMode==0?"WORKSHOP / physical view":sim.ViewMode==1?"ABSTRACT / track connections":"ABSTRACT / electrical conduction";
             int joins=0;foreach(var t in sim.Layout.tracks)foreach(var l in t.links)if(l.HasValue)joins++;
-            overview.text=sim.Layout.tracks.Count+" track · "+sim.Session.Stock.Count()+" stock · "+sim.SelectedIds.Count+" selected | Undo "+sim.History.UndoCount+" / Redo "+sim.History.RedoCount;
+            overview.text=sim.Layout.tracks.Count+" track · "+sim.Session.Stock.Count()+" stock · "+sim.Session.scenics.Count+" scenic · "+sim.SelectedIds.Count+" selected | Undo "+sim.History.UndoCount+" / Redo "+sim.History.RedoCount;
             undoButton.interactable=sim.History.UndoCount>0;redoButton.interactable=sim.History.RedoCount>0;
             bool point=sim.SelectedTrack!=null&&sim.SelectedTrack.spec.IsPoint;
             pointSwitchButton.interactable=point&&!sim.HasPlacement;

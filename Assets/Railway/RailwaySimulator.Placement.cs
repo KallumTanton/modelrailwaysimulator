@@ -5,8 +5,8 @@ namespace ModelRailway
 {
     public sealed partial class RailwaySimulator
     {
-        TrackModel heldTrack;ControllerModel heldController;RollingStockModel heldStock;UncouplingRampModel heldRamp;
-        TrackView trackPreview;ControllerView controllerPreview;RollingStockView stockPreview;UncouplingRampView rampPreview;
+        TrackModel heldTrack;ControllerModel heldController;RollingStockModel heldStock;UncouplingRampModel heldRamp;ScenicModel heldScenic;
+        TrackView trackPreview;ControllerView controllerPreview;RollingStockView stockPreview;UncouplingRampView rampPreview;ScenicView scenicPreview;
         bool existingHeld,valid,connecting,reverseStock;
         public void BeginTrack(TrackDefinition definition)
         {
@@ -31,6 +31,12 @@ namespace ModelRailway
         {
             PreparePlacement("Place uncoupling ramp");heldRamp=new UncouplingRampModel();rampPreview=View<UncouplingRampView>("Placing ramp");rampPreview.Build(heldRamp);
             Message="Drag a 40 mm uncoupling ramp onto straight track. Select it and press U to raise/lower.";
+        }
+        public void BeginScenic(string definitionId)
+        {
+            var definition=ScenicCatalogue.Find(definitionId);if(definition==null)return;
+            PreparePlacement("Place "+definition.label);heldScenic=new ScenicModel(definitionId);scenicPreview=View<ScenicView>(definition.label);scenicPreview.Build(heldScenic);
+            Message="Drag onto the board. Compatible scenic sockets snap together. Q / R rotates.";
         }
         void PreparePlacement(string label)
         {
@@ -66,6 +72,13 @@ namespace ModelRailway
                 if(valid)valid=!Session.ramps.Any(r=>r!=heldRamp&&RailPath.Distance(r.cursor,at,(r.lengthMm+heldRamp.lengthMm)/2,out _));
                 if(valid){heldRamp.cursor=at;rampPreview.Present(true);}else rampPreview.Preview(point,false);
             }
+            else if(heldScenic!=null)
+            {
+                heldScenic.xMm=point.x-grabOffset.x;heldScenic.zMm=point.z-grabOffset.z;heldScenic.yawRadians=initialYaw+rotationRadians;
+                ScenicSnapService.Snap(heldScenic,Session.scenics);
+                valid=ScenicSnapService.FitsBoard(heldScenic,Layout);
+                if(valid)scenicPreview.Present(true);else scenicPreview.Preview(heldScenic.Position,false);
+            }
         }
         public void CommitPlacement()
         {
@@ -91,6 +104,7 @@ namespace ModelRailway
                 selected.Add(heldStock.id);Message="Rolling stock placed. Tension locks couple when compatible ends meet.";
             }
             else if(heldRamp!=null){if(!existingHeld)Session.ramps.Add(heldRamp);selected.Add(heldRamp.id);Message="Ramp placed. Stop slack couplers over a raised ramp to uncouple; U toggles.";}
+            else if(heldScenic!=null){if(!existingHeld)Session.scenics.Add(heldScenic);selected.Add(heldScenic.id);primarySelection=heldScenic.id;Message=heldScenic.Definition.label+" placed.";}
             ClearHeld();FinishEdit();
         }
         public void CancelPlacement()
@@ -103,9 +117,9 @@ namespace ModelRailway
         {
             if(!existingHeld)
             {
-                RemovePreview(trackPreview);RemovePreview(controllerPreview);RemovePreview(stockPreview);RemovePreview(rampPreview);
+                RemovePreview(trackPreview);RemovePreview(controllerPreview);RemovePreview(stockPreview);RemovePreview(rampPreview);RemovePreview(scenicPreview);
             }
-            heldTrack=null;heldController=null;heldStock=null;heldRamp=null;trackPreview=null;controllerPreview=null;stockPreview=null;rampPreview=null;
+            heldTrack=null;heldController=null;heldStock=null;heldRamp=null;heldScenic=null;trackPreview=null;controllerPreview=null;stockPreview=null;rampPreview=null;scenicPreview=null;
             dragAssessment=null;dragState=dragPose=null;
             movement=null;existingHeld=false;valid=false;grabOffset=default;rotationRadians=0;
         }

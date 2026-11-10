@@ -170,7 +170,7 @@ namespace ModelRailway.Editor
                 var old=RailwayCatalogue.LegacyTrack(id);var s=new LayoutSession();
                 var t=new TrackModel(old,new MmPoint(0.12345678901234567,-120.98765432109876),0.012345678901234567);s.layout.tracks.Add(t);
                 var tail=new TrackModel(RailwayCatalogue.Track("s168"),t.End(2).Position,t.yawRadians+old.handedness*old.angleDegrees*Math.PI/180);s.layout.tracks.Add(tail);s.layout.ConnectTouching(tail);
-                string json=LayoutPersistence.Serialize(s);var imported=LayoutPersistence.Deserialize(json.Replace("\"version\":5","\"version\":3"));
+                string json=LayoutPersistence.Serialize(s);var imported=LayoutPersistence.Deserialize(json.Replace("\"version\":7","\"version\":3"));
                 Check(RailwayCatalogue.Track(id)==null,"legacy profiles excluded from new-piece catalogue");
                 Check(imported.layout.tracks[0].spec.geometryId=="fitted-turnout-v1"&&imported.layout.tracks[0].links[2].HasValue,"earlier profile and third link retained");
                 Near(imported.layout.tracks[0].origin.x,t.origin.x,0,"legacy authored double preserved");

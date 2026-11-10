@@ -19,7 +19,7 @@ namespace ModelRailway
             else if(!selected.Contains(id)){selected.Clear();selected.Add(id);changed=true;}
             primarySelection=id;if(changed)deleteArmed=false;hud?.ShowPose();
         }
-        static string Id(object model)=>model is TrackModel t?t.id:model is ControllerModel c?c.id:model is RollingStockModel s?s.id:model is UncouplingRampModel r?r.id:null;
+        static string Id(object model)=>model is TrackModel t?t.id:model is ControllerModel c?c.id:model is RollingStockModel s?s.id:model is UncouplingRampModel r?r.id:model is ScenicModel p?p.id:null;
         void Pick(bool additive)
         {
             EventSystem.current?.SetSelectedGameObject(null);
@@ -32,7 +32,8 @@ namespace ModelRailway
                 var controller=hit.collider.GetComponentInParent<ControllerView>();
                 var stock=hit.collider.GetComponentInParent<RollingStockView>();
                 var ramp=hit.collider.GetComponentInParent<UncouplingRampView>();
-                model=(object)track?.Model??(object)controller?.Model??(object)stock?.Model??ramp?.Model;
+                var scenic=hit.collider.GetComponentInParent<ScenicView>();
+                model=(object)track?.Model??(object)controller?.Model??(object)stock?.Model??(object)ramp?.Model??(object)scenic?.Model;
                 if(model!=null)break;
             }
             if(connecting&&model is TrackModel feeder)
@@ -62,6 +63,7 @@ namespace ModelRailway
                 heldStock=s;Session.couplings.RemoveAll(link=>link.a==s||link.b==s);s.dragging=true;s.speedMmPerSecond=0;stockPreview=stockViews[s.id];reverseStock=s.cursor.forward<0;
             }
             else if(model is UncouplingRampModel ramp){heldRamp=ramp;rampPreview=rampViews[ramp.id];}
+            else if(model is ScenicModel scenic){heldScenic=scenic;scenicPreview=scenicViews[scenic.id];grabOffset=pointerBoardStart-scenic.Position;initialYaw=scenic.yawRadians;rotationRadians=0;}
         }
         public void BeginMoveSelection(TrackModel anchor)
         {
@@ -127,6 +129,7 @@ namespace ModelRailway
             Layout.tracks.RemoveAll(t=>tracks.Contains(t));
             foreach(var controller in Session.controllers)if(controller.feeder!=null&&tracks.Contains(controller.feeder))controller.feeder=null;
             Session.controllers.RemoveAll(c=>selected.Contains(c.id));
+            Session.scenics.RemoveAll(s=>selected.Contains(s.id));
             Session.ramps.RemoveAll(r=>selected.Contains(r.id)||tracks.Contains(r.cursor.track));
             foreach(var s in Session.Stock.ToArray())if(selected.Contains(s.id)||tracks.Contains(s.cursor.track)||!s.CanOccupy(s.cursor))CouplingSystem.RemoveStock(Session,s);
             History.Record("Delete selected objects",before,LayoutPersistence.Serialize(Session));selected.Clear();primarySelection=null;deleteArmed=false;SyncViews();Message="Selected objects deleted. Ctrl+Z undoes.";

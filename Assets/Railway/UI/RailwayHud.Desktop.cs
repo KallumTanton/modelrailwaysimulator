@@ -46,7 +46,11 @@ namespace ModelRailway
             }
             Panel("Future tools divider",railContent,18,465,60,1,Palette.Muted);
             Text("Future tools",railContent,"LATER",8,476,80,24,11,Palette.Muted).alignment=TextAlignmentOptions.Center;
-            foreach(var item in new[]{("Scenics",504f),("Landscaping",560f)})
+            var sceneryButton=Button("Scenics tool",railContent,"Scenics",4,504,88,46,()=>ToggleTool("Scenics"),Palette.Ink);
+            var sceneryLabel=sceneryButton.GetComponentInChildren<TMP_Text>();sceneryLabel.fontSize=11;sceneryLabel.alignment=TextAlignmentOptions.Center;
+            sceneryLabel.rectTransform.anchoredPosition=Vector2.zero;sceneryLabel.rectTransform.sizeDelta=new Vector2(88,46);
+            tabImages["Scenics"]=sceneryButton.GetComponent<UnityEngine.UI.Image>();
+            foreach(var item in new[]{("Landscaping",560f)})
             {
                 var button=Button(item.Item1+" reserved",railContent,item.Item1,4,item.Item2,88,46,null,Palette.Ink);
                 button.interactable=false;
@@ -64,7 +68,7 @@ namespace ModelRailway
             {
                 string name=names[i];
                 var scroll=ScrollArea(name+" scroll",panel,46);
-                float height=name=="Planning"?800:name=="Rolling Stock"||name=="Power"?690:560;
+                float height=name=="Planning"?800:name=="Rolling Stock"||name=="Power"?690:name=="Track"?2100:560;
                 var content=FixedScrollBody(scroll,name+" content",320,height);
                 tabs[name]=scroll.gameObject;
                 switch(name)
@@ -77,6 +81,10 @@ namespace ModelRailway
                     case "Planning":BuildPlanning(content);break;
                 }
             }
+            var scenicScroll=ScrollArea("Scenics scroll",panel,46);
+            var scenicContent=FixedScrollBody(scenicScroll,"Scenics content",320,560);
+            tabs["Scenics"]=scenicScroll.gameObject;
+            BuildScenics(scenicContent);
             BuildOperatingDock();
         }
 

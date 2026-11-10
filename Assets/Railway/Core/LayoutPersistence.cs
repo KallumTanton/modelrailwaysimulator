@@ -17,12 +17,13 @@ namespace ModelRailway
         public List<LocomotiveModel> locomotives = new List<LocomotiveModel>();
         public List<WagonModel> wagons = new List<WagonModel>();
         public List<UncouplingRampModel> ramps = new List<UncouplingRampModel>();
+        public List<ScenicModel> scenics = new List<ScenicModel>();
         public List<CouplerLink> couplings = new List<CouplerLink>();
         public IEnumerable<RollingStockModel> Stock => locomotives.Cast<RollingStockModel>().Concat(wagons);
     }
     public static partial class LayoutPersistence
     {
-        const int Version = 6;
+        const int Version = 7;
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         static string N(double value)
         {
@@ -34,7 +35,7 @@ namespace ModelRailway
         public static string Serialize(LayoutSession session)
         {
             var b = new StringBuilder();
-            b.Append("{\"version\":6,\"units\":\"mm\",\"room\":\"garage\",\"widthMm\":").Append(N(session.layout.widthMm))
+            b.Append("{\"version\":7,\"units\":\"mm\",\"room\":\"garage\",\"widthMm\":").Append(N(session.layout.widthMm))
              .Append(",\"depthMm\":").Append(N(session.layout.depthMm)).Append(",\"boardThicknessMm\":12,\"legHeightMm\":1000,\"tracks\":[");
             bool comma = false;
             foreach (var t in session.layout.tracks)
@@ -95,6 +96,13 @@ namespace ModelRailway
                  .Append(",\"distanceMm\":").Append(N(ramp.cursor.distanceMm)).Append(",\"lengthMm\":").Append(N(ramp.lengthMm))
                  .Append(",\"raised\":").Append(ramp.raised?"true":"false").Append('}');
             }
+            b.Append("],\"scenics\":[");comma=false;
+            foreach(var scenic in session.scenics)
+            {
+                if(comma)b.Append(',');comma=true;
+                b.Append("{\"id\":").Append(Q(scenic.id)).Append(",\"definitionId\":").Append(Q(scenic.definitionId))
+                 .Append(",\"xMm\":").Append(N(scenic.xMm)).Append(",\"zMm\":").Append(N(scenic.zMm)).Append(",\"yawRadians\":").Append(N(scenic.yawRadians)).Append('}');
+            }
             b.Append("],\"couplings\":[");comma=false;
             foreach(var link in session.couplings)
             {
@@ -128,13 +136,14 @@ namespace ModelRailway
             b.Append("]}");
         }
 
-        public class Document { public FittingSettingsRecord fitting; public int version; public string units, room; public double widthMm, depthMm, boardThicknessMm, legHeightMm; public TrackRecord[] tracks; public ControllerRecord[] controllers; public LocoRecord[] locomotives, wagons; public RampRecord[] ramps; public CouplingRecord[] couplings; public MeasurementRecord[] measurements; public DiagnosticRecord diagnostics; }
+        public class Document { public FittingSettingsRecord fitting; public int version; public string units, room; public double widthMm, depthMm, boardThicknessMm, legHeightMm; public TrackRecord[] tracks; public ControllerRecord[] controllers; public LocoRecord[] locomotives, wagons; public RampRecord[] ramps; public ScenicRecord[] scenics; public CouplingRecord[] couplings; public MeasurementRecord[] measurements; public DiagnosticRecord diagnostics; }
         public class MeasurementRecord { public string id,label,aTrack,bTrack; public int aRoute,bRoute; public double aDistanceMm,bDistanceMm,aXmm,aZmm,bXmm,bZmm; }
         public class DiagnosticRecord { public double trackThresholdMm,edgeThresholdMm; }
         public class TrackRecord { public TrackFittingProfile fittingOverride; public double[] jointAdjustmentsMm; public string trackSystemId, catalogueId; public string id, specId, scaleId, link0, link1,link2,frogType,geometryId; public double gaugeMm, straightMm, radiusMm, angleDegrees, xMm, zMm, yawRadians,toeLeadMm,heelOffsetMm,branchTailMm; public int end0, end1,end2,hand,selectedRoute; }
         public class ControllerRecord { public string id, feeder; public double xMm, zMm, throttle; public int polarity, direction; }
         public class LocoRecord { public string id, kind, scaleId, track; public double distanceMm,speedMmPerSecond; public int forward,route; public BogieRecord[] bogies; }
         public class RampRecord { public string id, track; public double distanceMm, lengthMm; public bool raised; }
+        public class ScenicRecord { public string id, definitionId; public double xMm,zMm,yawRadians; }
         public class CouplingRecord { public string a,b; public int endA,endB; public bool tension; }
         public class BogieRecord { public int wheels; public double offsetMm, axleSpacingMm; }
         static void Require(bool condition, string message) { if (!condition) throw new InvalidDataException(message); }
@@ -229,6 +238,14 @@ namespace ModelRailway
                 Require(!string.IsNullOrEmpty(r.id)&&ids.Add(r.id)&&map.ContainsKey(r.track)&&Finite(r.distanceMm)&&Finite(r.lengthMm)&&r.lengthMm>=10&&r.lengthMm<=200,"Invalid uncoupling ramp.");
                 var ramp=new UncouplingRampModel{id=r.id,cursor=new TrackCursor(map[r.track],r.distanceMm,1),lengthMm=r.lengthMm,raised=r.raised};
                 Require(ramp.Fits(ramp.cursor),"Uncoupling ramp requires a sufficiently long straight.");session.ramps.Add(ramp);
+            }
+            foreach(var r in d.scenics??Array.Empty<ScenicRecord>())
+            {
+                var definition=ScenicCatalogue.Find(r.definitionId);
+                Require(!string.IsNullOrEmpty(r.id)&&ids.Add(r.id)&&definition!=null,"Unknown scenic object or duplicate identity.");
+                var scenic=new ScenicModel(r.definitionId,new MmPoint(r.xMm,r.zMm),r.yawRadians){id=r.id};
+                Require(ScenicSnapService.FitsBoard(scenic,session.layout),"A scenic object extends beyond the board or has an invalid pose.");
+                session.scenics.Add(scenic);
             }
             var stockMap=session.Stock.ToDictionary(s=>s.id);
             foreach(var r in d.couplings??Array.Empty<CouplingRecord>())
