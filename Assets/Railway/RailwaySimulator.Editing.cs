@@ -24,18 +24,8 @@ namespace ModelRailway
         {
             EventSystem.current?.SetSelectedGameObject(null);
             var ray=viewCamera.ScreenPointToRay(UnityEngine.InputSystem.Mouse.current.position.ReadValue());
-            var hits=Physics.RaycastAll(ray,50).OrderBy(h=>h.distance);
-            object model=null;
-            foreach(var hit in hits)
-            {
-                var track=hit.collider.GetComponentInParent<TrackView>();
-                var controller=hit.collider.GetComponentInParent<ControllerView>();
-                var stock=hit.collider.GetComponentInParent<RollingStockView>();
-                var ramp=hit.collider.GetComponentInParent<UncouplingRampView>();
-                var scenic=hit.collider.GetComponentInParent<ScenicView>();
-                model=(object)track?.Model??(object)controller?.Model??(object)stock?.Model??(object)ramp?.Model??(object)scenic?.Model;
-                if(model!=null)break;
-            }
+            var hits=Physics.RaycastAll(ray,50).OrderBy(h=>h.distance).ToArray();
+            object model=ResolvePick(hits);
             if(connecting&&model is TrackModel feeder)
             {
                 if(ActiveController!=null)ChangeController("Connect feeder",c=>c.feeder=feeder);
@@ -47,6 +37,21 @@ namespace ModelRailway
             if(!selected.Contains(Id(model)))return;
             pendingDrag=model;pointerStart=UnityEngine.InputSystem.Mouse.current.position.ReadValue();PointerBoard(out pointerBoardStart);
             Message=selected.Count+" selected. Drag to move; Delete detaches connected track, then deletes. Ctrl-click adds/removes.";
+        }
+        object ResolvePick(RaycastHit[] hits)
+        {
+            var ramp=hits.Select(hit=>hit.collider.GetComponentInParent<UncouplingRampView>()).FirstOrDefault(view=>view!=null);
+            if(ramp!=null)return ramp.Model;
+            foreach(var hit in hits)
+            {
+                var track=hit.collider.GetComponentInParent<TrackView>();
+                var controller=hit.collider.GetComponentInParent<ControllerView>();
+                var stock=hit.collider.GetComponentInParent<RollingStockView>();
+                var scenic=hit.collider.GetComponentInParent<ScenicView>();
+                object model=(object)track?.Model??(object)controller?.Model??(object)stock?.Model??(object)scenic?.Model;
+                if(model!=null)return model;
+            }
+            return null;
         }
         void StartObjectDrag()
         {

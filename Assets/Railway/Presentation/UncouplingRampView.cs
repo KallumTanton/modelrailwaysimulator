@@ -9,6 +9,9 @@ namespace ModelRailway
         public void Build(UncouplingRampModel model)
         {
             Model=model;float length=(float)(model.lengthMm/1000);
+            var selectionArea=gameObject.AddComponent<BoxCollider>();
+            selectionArea.center=new Vector3(0,0.012f,0);
+            selectionArea.size=new Vector3(0.09f,0.025f,length+0.08f);
             RailVisual.Shape("Ramp mount",transform,Vector3.zero,new Vector3(0.014f,0.003f,length),Palette.Ink,collider:true);
             plate=RailVisual.Shape("Sprung lifting plate",transform,new Vector3(0,0.004f,0),new Vector3(0.01f,0.002f,length-0.006f),Palette.Accent,collider:true).transform;
             indicator=RailVisual.Shape("Ramp state",transform,new Vector3(0.013f,0.001f,0),new Vector3(0.007f,0.003f,0.012f),Palette.Green,collider:true).GetComponent<Renderer>();

@@ -56,10 +56,25 @@ namespace ModelRailway
             {
                 if(!SaveStore.TryLoad(id,out var saved,out string json,out string error)){Message="Load failed: "+(error??"Saved layout could not be read.");return false;}
                 var loaded=LayoutPersistence.Deserialize(json);PrepareForModal();BeginEdit("Load saved layout: "+saved.name,true);
-                Session=loaded;foreach(var c in Session.controllers)c.direction=TravelDirection.Off;selected.Clear();activeController=0;RebuildBoard();
+                Session=loaded;foreach(var c in Session.controllers)c.direction=TravelDirection.Off;selected.Clear();activeController=0;activeJob=null;RebuildBoard();
                 activeSaveId=saved.id;activeSaveName=saved.name;FinishEdit();hud.ShowBoardDimensions();hud.RefreshActiveSaveName();Message="Loaded layout: "+activeSaveName+". Controllers are Off.";return true;
             }
             catch(Exception e){Message="Load failed: "+e.Message;return false;}
+        }
+        public bool StartOperatingJob(string id)
+        {
+            try
+            {
+                var definition=OperatingJobCatalogue.Find(id);
+                if(definition==null)throw new InvalidOperationException("This operating job is unavailable.");
+                var loaded=LayoutPersistence.Deserialize(definition.layoutJson);
+                foreach(var controller in loaded.controllers)controller.direction=TravelDirection.Off;
+                PrepareForModal();BeginEdit("Start job: "+definition.title,true);
+                Session=loaded;activeSaveId=null;activeSaveName=null;selected.Clear();primarySelection=null;activeController=0;
+                activeJob=new OperatingJobProgress(definition,Session);RebuildBoard();FinishEdit();hud.ShowBoardDimensions();hud.RefreshActiveSaveName();hud.ShowTab("Jobs");
+                Message="Job ready: "+definition.title+". Follow the current instruction in Jobs.";return true;
+            }
+            catch(Exception e){Message="Could not start the job: "+e.Message;return false;}
         }
         public void ExportCsv(){try{LayoutPersistence.SaveAtomic(CsvPath,LayoutPersistence.ConstructionCsv(Layout));PlanningDeliverables.Export(Session,Path.Combine(Path.GetDirectoryName(CsvPath),"layout-planning.csv"));Message="Exported tracks, planning, measurements, scenics and advisories: "+Path.GetDirectoryName(CsvPath);}catch(Exception e){Message="Export failed: "+e.Message;}}
         public void PrepareForModal()

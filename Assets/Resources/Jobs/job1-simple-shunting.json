@@ -1,0 +1,30 @@
+{
+  "formatVersion": 1,
+  "id": "job-1-simple-shunting",
+  "title": "Job 1 - Simple Shunting",
+  "description": "Collect the four open wagons from the siding, move them to the through straight, release the locomotive at the uncoupler, then clear the siding approach.",
+  "layoutResource": "Jobs/job1-simple-shunting-layout",
+  "locomotiveId": "62a0603ce3f044909fea126c3a6702b0",
+  "pointId": "8d4f892198d848eda7d82e4363593025",
+  "wagonIds": [
+    "ba3b406b1e7242f7ad1b489d1353ee56",
+    "718cf35f67a7472e9a345387f43c573d",
+    "e26707e169fa4b4c9fa54a3f9b1f4fe2",
+    "f5eb36c686914715bc5d852ad540a015"
+  ],
+  "straightTrackIds": [
+    "e11f327ac36e480694bbbf2105b55bf2",
+    "23b0cc53292048f4be150373cbd5982d",
+    "c9acd495b9f34385ab64e4d40d47a3cc"
+  ],
+  "steps": [
+    { "id": "select-siding", "instruction": "Select the point and switch it to the branch route [U].", "condition": "point_route", "targetId": "8d4f892198d848eda7d82e4363593025", "route": 1 },
+    { "id": "couple-first-wagon", "instruction": "Couple the locomotive directly to a wagon and connect all four wagons into one consist. A slow approach of about 15% throttle is recommended.", "condition": "consist_complete", "targetId": "62a0603ce3f044909fea126c3a6702b0", "stockIds": ["ba3b406b1e7242f7ad1b489d1353ee56", "718cf35f67a7472e9a345387f43c573d", "e26707e169fa4b4c9fa54a3f9b1f4fe2", "f5eb36c686914715bc5d852ad540a015"] },
+    { "id": "clear-siding", "instruction": "Pull the complete consist onto the main straight, fully clear of the point and siding mouth.", "condition": "consist_clear", "targetId": "8d4f892198d848eda7d82e4363593025", "stockIds": ["62a0603ce3f044909fea126c3a6702b0", "ba3b406b1e7242f7ad1b489d1353ee56", "718cf35f67a7472e9a345387f43c573d", "e26707e169fa4b4c9fa54a3f9b1f4fe2", "f5eb36c686914715bc5d852ad540a015"], "trackIds": ["09de319774954cdea2d8994797df59a4", "3a9a6b034beb45408a8f76ee090fa467", "0d177a2fc5eb4f68b4d908e2b6dd4b8a", "d47d39fb8b764b4bbd069223bdcad269", "037dbf73da4f4c5c916ebf5f69eef26d"] },
+    { "id": "select-through", "instruction": "With the point clear, switch it back to the through route [U].", "condition": "point_route", "targetId": "8d4f892198d848eda7d82e4363593025", "route": 0 },
+    { "id": "spot-wagons", "instruction": "Push all four wagons onto the straight through track.", "condition": "stock_on_tracks", "stockIds": ["ba3b406b1e7242f7ad1b489d1353ee56", "718cf35f67a7472e9a345387f43c573d", "e26707e169fa4b4c9fa54a3f9b1f4fe2", "f5eb36c686914715bc5d852ad540a015"], "trackIds": ["e11f327ac36e480694bbbf2105b55bf2", "23b0cc53292048f4be150373cbd5982d", "c9acd495b9f34385ab64e4d40d47a3cc"] },
+    { "id": "raise-uncoupler", "instruction": "Raise the uncoupler [U] as the coupling reaches it, then stop or slacken the locomotive.", "condition": "ramp_raised", "targetId": "098c7cd7ea3f4bc49afe3221ba484475" },
+    { "id": "release-wagons", "instruction": "Let the uncoupler release the locomotive. Keep the four wagons together as a set.", "condition": "loco_detached", "targetId": "62a0603ce3f044909fea126c3a6702b0", "stockIds": ["ba3b406b1e7242f7ad1b489d1353ee56", "718cf35f67a7472e9a345387f43c573d", "e26707e169fa4b4c9fa54a3f9b1f4fe2", "f5eb36c686914715bc5d852ad540a015"] },
+    { "id": "clear-the-sidings", "instruction": "Back the locomotive away until it is clear of the point and both siding approaches.", "condition": "loco_clear", "targetId": "62a0603ce3f044909fea126c3a6702b0", "relatedId": "8d4f892198d848eda7d82e4363593025", "trackIds": ["09de319774954cdea2d8994797df59a4", "3a9a6b034beb45408a8f76ee090fa467", "0d177a2fc5eb4f68b4d908e2b6dd4b8a", "d47d39fb8b764b4bbd069223bdcad269", "037dbf73da4f4c5c916ebf5f69eef26d"] }
+  ]
+}

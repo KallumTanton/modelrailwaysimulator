@@ -242,6 +242,7 @@ namespace ModelRailway
             RefreshDesktopShell();
             RefreshConstructionControls();
             RefreshPlanning();
+            if(currentTab=="Jobs")RefreshJobs();
             modeText.text=sim.ViewMode==0?"WORKSHOP / physical view":sim.ViewMode==1?"ABSTRACT / track connections":"ABSTRACT / electrical conduction";
             int joins=0;foreach(var t in sim.Layout.tracks)foreach(var l in t.links)if(l.HasValue)joins++;
             overview.text=sim.Layout.tracks.Count+" track · "+sim.Session.Stock.Count()+" stock · "+sim.Session.scenics.Count+" scenic · "+sim.SelectedIds.Count+" selected | Undo "+sim.History.UndoCount+" / Redo "+sim.History.RedoCount;

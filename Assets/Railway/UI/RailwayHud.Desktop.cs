@@ -38,8 +38,8 @@ namespace ModelRailway
             rail.anchorMin=Vector2.zero;rail.anchorMax=new Vector2(0,1);
             rail.offsetMin=new Vector2(0,DockHeight);rail.offsetMax=new Vector2(RailWidth,-HeaderHeight);
             var railScroll=ScrollArea("Rail scroll",rail,0);
-            var railContent=FixedScrollBody(railScroll,"Rail buttons",RailWidth,636);
-            var names=new[]{"Room","Board","Track","Power","Rolling Stock","Planning"};
+            var railContent=FixedScrollBody(railScroll,"Rail buttons",RailWidth,710);
+            var names=new[]{"Room","Board","Track","Power","Rolling Stock","Planning","Jobs"};
             for(int i=0;i<names.Length;i++)
             {
                 string name=names[i];
@@ -51,13 +51,13 @@ namespace ModelRailway
                 label.rectTransform.anchoredPosition=new Vector2(2,-34);label.rectTransform.sizeDelta=new Vector2(80,32);
                 tabImages[name]=button.GetComponent<UnityEngine.UI.Image>();
             }
-            Panel("Future tools divider",railContent,18,465,60,1,Palette.Muted);
-            Text("Scenery tools",railContent,"SCENERY",8,476,80,24,11,Palette.Muted).alignment=TextAlignmentOptions.Center;
-            var sceneryButton=Button("Scenics tool",railContent,"Scenics",4,504,88,46,()=>ToggleTool("Scenics"),Palette.Ink);
+            Panel("Future tools divider",railContent,18,538,60,1,Palette.Muted);
+            Text("Scenery tools",railContent,"SCENERY",8,548,80,24,11,Palette.Muted).alignment=TextAlignmentOptions.Center;
+            var sceneryButton=Button("Scenics tool",railContent,"Scenics",4,576,88,46,()=>ToggleTool("Scenics"),Palette.Ink);
             var sceneryLabel=sceneryButton.GetComponentInChildren<TMP_Text>();sceneryLabel.fontSize=11;sceneryLabel.alignment=TextAlignmentOptions.Center;
             sceneryLabel.rectTransform.anchoredPosition=Vector2.zero;sceneryLabel.rectTransform.sizeDelta=new Vector2(88,46);
             tabImages["Scenics"]=sceneryButton.GetComponent<UnityEngine.UI.Image>();
-            foreach(var item in new[]{("Landscaping",560f)})
+            foreach(var item in new[]{("Landscaping",628f)})
             {
                 var button=Button(item.Item1+" reserved",railContent,item.Item1,4,item.Item2,88,46,null,Palette.Ink);
                 button.interactable=false;
@@ -75,7 +75,7 @@ namespace ModelRailway
             {
                 string name=names[i];
                 var scroll=ScrollArea(name+" scroll",panel,46);
-                float height=name=="Planning"?800:name=="Rolling Stock"||name=="Power"?690:name=="Track"?2100:560;
+                float height=name=="Planning"?800:name=="Rolling Stock"||name=="Power"?690:name=="Track"?2100:name=="Jobs"?800:560;
                 var content=FixedScrollBody(scroll,name+" content",320,height);
                 tabs[name]=scroll.gameObject;
                 switch(name)
@@ -86,6 +86,7 @@ namespace ModelRailway
                     case "Power":BuildPower(content);break;
                     case "Rolling Stock":BuildStock(content);break;
                     case "Planning":BuildPlanning(content);break;
+                    case "Jobs":BuildJobs(content);break;
                 }
             }
             var scenicScroll=ScrollArea("Scenics scroll",panel,46);
@@ -131,6 +132,7 @@ namespace ModelRailway
                 case 3:Line(5,3,14,2);Line(5,3,2,9);Line(5,11,14,2);Line(17,11,2,10);Line(5,20,14,2);break;
                 case 4:Line(2,5,20,12);Line(5,19,4,4);Line(16,19,4,4);Line(4,1,9,3);break;
                 case 5:Line(1,4,22,3);Line(1,17,22,3);for(int x=2;x<24;x+=5)Line(x,7,2,5);break;
+                case 6:Line(2,2,20,3);Line(2,8,20,3);Line(2,14,20,3);Line(2,20,20,3);break;
             }
         }
 

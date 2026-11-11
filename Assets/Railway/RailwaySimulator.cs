@@ -55,6 +55,8 @@ namespace ModelRailway
         int activeController,previousAbstract=1;
         string activeSaveId,activeSaveName,editBeforeSaveId,editBeforeSaveName;
         bool editTracksSaveContext;
+        OperatingJobProgress activeJob;
+        public OperatingJobProgress ActiveJob=>activeJob;
         NamedLayoutStore SaveStore=>new NamedLayoutStore(NamedSavesPath,SavePath);
         Vector3 cameraTarget=new Vector3(0,0.95f,0);float cameraYaw,cameraPitch=57,cameraDistance=2.8f;
         void Start()
@@ -148,6 +150,7 @@ namespace ModelRailway
             UpdateMeasurementPreview();
             electrical.Solve(Layout,Session.controllers,Session.locomotives);
             if(!HasPlacement&&!Construction.Active)coupling.Tick(Session,dt);
+            activeJob?.Tick(Session);
             Present(dt);hud.Refresh();
         }
         public void ApplyZoom(float scroll){if(scroll!=0)cameraDistance=Mathf.Clamp(cameraDistance*Mathf.Exp(-scroll*zoomSensitivity),0.22f,12);}
