@@ -70,11 +70,20 @@ namespace ModelRailway
             CancelPlacement();if(anchor==null)return;if(!selected.Contains(anchor.id))SelectObject(anchor);
             BeginEdit("Move track circuit");movement=new TrackMovement(Layout,SelectedTracks,anchor);initialYaw=anchor.yawRadians;rotationRadians=0;grabOffset=default;existingHeld=true;
         }
-        void BeginEdit(string label){EndControlEdit();editBefore=LayoutPersistence.Serialize(Session);editLabel=label;}
+        void BeginEdit(string label,bool trackSaveContext=false)
+        {
+            EndControlEdit();editBefore=LayoutPersistence.Serialize(Session);editLabel=label;editTracksSaveContext=trackSaveContext;
+            if(trackSaveContext){editBeforeSaveId=activeSaveId;editBeforeSaveName=activeSaveName;}
+        }
         void FinishEdit()
         {
-            if(editBefore!=null)History.Record(editLabel,editBefore,LayoutPersistence.Serialize(Session));
-            editBefore=null;editLabel=null;deleteArmed=false;SyncViews();
+            if(editBefore!=null)
+            {
+                string after=LayoutPersistence.Serialize(Session);
+                if(editTracksSaveContext)History.RecordWithSaveContext(editLabel,editBefore,after,editBeforeSaveId,editBeforeSaveName,activeSaveId,activeSaveName);
+                else History.Record(editLabel,editBefore,after);
+            }
+            editBefore=null;editLabel=null;editBeforeSaveId=editBeforeSaveName=null;editTracksSaveContext=false;deleteArmed=false;SyncViews();
         }
         public void ChangeController(string label,Action<ControllerModel> change)
         {
@@ -94,12 +103,17 @@ namespace ModelRailway
         public void Undo()
         {
             CancelPlacement();EndControlEdit();string label=History.UndoLabel;string snapshot=History.Undo();
-            if(snapshot==null){Message="Nothing to undo.";return;}Restore(snapshot);deleteArmed=false;Message="Undo: "+label;
+            if(snapshot==null){Message="Nothing to undo.";return;}Restore(snapshot);RestoreSaveContext(History.LastTransition,true);deleteArmed=false;Message="Undo: "+label;
         }
         public void Redo()
         {
             CancelPlacement();EndControlEdit();string label=History.RedoLabel;string snapshot=History.Redo();
-            if(snapshot==null){Message="Nothing to redo.";return;}Restore(snapshot);deleteArmed=false;Message="Redo: "+label;
+            if(snapshot==null){Message="Nothing to redo.";return;}Restore(snapshot);RestoreSaveContext(History.LastTransition,false);deleteArmed=false;Message="Redo: "+label;
+        }
+        void RestoreSaveContext(LayoutHistory.Entry entry,bool before)
+        {
+            if(entry==null||!entry.hasSaveContext)return;
+            activeSaveId=before?entry.beforeSaveId:entry.afterSaveId;activeSaveName=before?entry.beforeSaveName:entry.afterSaveName;hud.RefreshActiveSaveName();
         }
         void Restore(string snapshot)
         {

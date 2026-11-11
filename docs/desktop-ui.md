@@ -10,7 +10,13 @@ Room retains garage selection, templates and history capacity. Board owns dimens
 
 The bottom dock holds controller cycling, direction, rotary throttle, electrical telemetry, selected point state/power, three view modes and top/reset/zoom camera controls. Point status remains available regardless of the selected catalogue filter or open tool. The header holds undo/redo, save/load/export and the layout summary. The camera viewport uses the space between the rail/flyout, header and dock, and expands when the flyout closes.
 
-Navigation is presentation state and consumes no layout history. Board, fitting, construction, controller and template actions retain their existing model/history handlers. The template modal continues to pause train motion and block background mouse and keyboard controls. No packages, generated art, geometry profiles or persistence changes were introduced.
+## Named layouts
+
+Save creates a named layout the first time. Later saves overwrite the active name. Ctrl+click Save opens the naming dialog to create a separate save and makes it active after the save succeeds. Names are trimmed, limited to 64 characters and unique without regard to letter case. Load opens the saved-layout list; selecting a row loads that layout as an undoable edit. Escape or Cancel closes either dialog without changing the active save.
+
+Named save records are stored beneath `Application.persistentDataPath/Layouts/SavedLayouts`. The inner layout data remains the versioned layout schema described in [layout-schema.md](layout-schema.md); saving a name does not change its precision or layout format. The former `garage-layout.json` is shown as “Garage layout” and remains loadable. Saving while that legacy layout is active updates that save in place using the named-save record format.
+
+Navigation is presentation state and consumes no layout history. Board, fitting, construction, controller and template actions retain their existing model/history handlers. The template modal continues to pause train motion and block background mouse and keyboard controls. No packages, generated art or geometry profiles were introduced.
 
 ## Rotary pointer
 

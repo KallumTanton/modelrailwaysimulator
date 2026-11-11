@@ -47,9 +47,14 @@ namespace ModelRailway.Editor
             double width=sim.Layout.widthMm;Place("coal-box",850,0);sim.ResizeBoard(1600,sim.Layout.depthMm);Check(sim.Layout.widthMm==width,"Scenery prevents invalid shrink");
             sim.ResizeBoard(2000,1400);Check(sim.Layout.widthMm==2000,"Valid resize");LayoutPersistence.Deserialize(LayoutPersistence.Serialize(sim.Session));sim.Undo();Check(sim.Layout.widthMm==width,"Resize undo");sim.Redo();
             var rail=sim.Layout.tracks[0];sim.Layout.measurements.Add(new MeasurementAnnotation{label="Station reference",a=new MeasurementAnchor{trackId=rail.id,route=0,endpoint=1,distanceMm=rail.RouteLength(0)},b=new MeasurementAnchor{point=new MmPoint(150,350)}});
-            string snapshot=LayoutPersistence.Serialize(sim.Session);bool existed=File.Exists(sim.SavePath);byte[] original=existed?File.ReadAllBytes(sim.SavePath):null;
-            try {sim.Save();Check(File.ReadAllText(sim.SavePath)==snapshot,"Save command writes exact layout");sim.BeginScenic("bush");sim.UpdatePlacement(new MmPoint(0,0));sim.CommitPlacement();sim.Load();Check(LayoutPersistence.Serialize(sim.Session)==snapshot,"Load command restores station and anchors");}
-            finally {if(existed)File.WriteAllBytes(sim.SavePath,original);else if(File.Exists(sim.SavePath))File.Delete(sim.SavePath);}
+            string snapshot=LayoutPersistence.Serialize(sim.Session);string tempRoot=Path.Combine(Application.temporaryCachePath,"ScenicStationSave-"+Guid.NewGuid().ToString("N"));
+            try
+            {
+                var store=new NamedLayoutStore(Path.Combine(tempRoot,"SavedLayouts"),Path.Combine(tempRoot,"legacy.json"));
+                Check(store.TryCreate("Station verification",snapshot,out var saved,out string error),"Named save writes exact layout: "+error);
+                Check(store.TryLoad(saved.id,out _,out string loaded,out error)&&loaded==snapshot,"Named load restores station and anchors: "+error);
+            }
+            finally {if(Directory.Exists(tempRoot))Directory.Delete(tempRoot,true);}
             sim.ExportCsv();string report=sim.ExportPlanningReport();Check(report.Contains("exported"),"Planning export command");
             string root=Path.GetDirectoryName(sim.CsvPath);foreach(string name in new[]{"garage-construction.csv","layout-planning.csv","layout-planning-tracks.csv","layout-planning-measurements.csv","layout-planning-scenics.csv","layout-planning-advisories.csv"})Check(File.Exists(Path.Combine(root,name))&&new FileInfo(Path.Combine(root,name)).Length>0,"Export "+name);
             Check(PlatformAdvisories.Inspect(sim.Session,60).Count>0,"Live station proximity advisories");

@@ -37,6 +37,10 @@ namespace ModelRailway
         public bool HasPlacement=>heldTrack!=null||heldController!=null||heldStock!=null||heldRamp!=null||heldScenic!=null||movement!=null;
         public string PlacementName=>heldTrack?.spec.label??heldStock?.Label??heldScenic?.Definition?.label??(heldController!=null?"Analogue controller":heldRamp!=null?"Uncoupling ramp":movement!=null?"Moving circuit":connecting?"Select feeder":"Select / drag");
         public string SavePath=>Path.Combine(Application.persistentDataPath,"Layouts","garage-layout.json");
+        public string NamedSavesPath=>Path.Combine(Application.persistentDataPath,"Layouts","SavedLayouts");
+        public string ActiveSaveId=>activeSaveId;
+        public string ActiveSaveName=>activeSaveName;
+        public IReadOnlyList<NamedLayoutSummary> SavedLayouts=>SaveStore.List();
         public string CsvPath=>Path.Combine(Application.persistentDataPath,"Layouts","garage-construction.csv");
         public LayoutHistory History { get; }=new LayoutHistory();
         readonly Dictionary<string,TrackView> trackViews=new Dictionary<string,TrackView>();
@@ -49,6 +53,9 @@ namespace ModelRailway
         readonly CouplingSystem coupling=new CouplingSystem();
         Transform worldRoot,boardRoot,entities;Camera viewCamera;RailwayHud hud;
         int activeController,previousAbstract=1;
+        string activeSaveId,activeSaveName,editBeforeSaveId,editBeforeSaveName;
+        bool editTracksSaveContext;
+        NamedLayoutStore SaveStore=>new NamedLayoutStore(NamedSavesPath,SavePath);
         Vector3 cameraTarget=new Vector3(0,0.95f,0);float cameraYaw,cameraPitch=57,cameraDistance=2.8f;
         void Start()
         {
@@ -71,7 +78,7 @@ namespace ModelRailway
             var mouse=Mouse.current;var keyboard=Keyboard.current;
             if(hud.ModalOpen)
             {
-                if(keyboard!=null&&keyboard[Key.Escape].wasPressedThisFrame)hud.CloseTemplates();
+                if(keyboard!=null&&keyboard[Key.Escape].wasPressedThisFrame)hud.CloseModal();
                 electrical.Solve(Layout,Session.controllers,Session.locomotives);Present(0);hud.Refresh();return;
             }
             if(mouse!=null&&keyboard!=null)

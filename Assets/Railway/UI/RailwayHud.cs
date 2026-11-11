@@ -25,7 +25,12 @@ namespace ModelRailway
         GameObject templatesModal;
         CanvasGroup workshopInput;
         TMP_Text templateFeedback;
-        public bool ModalOpen=>templatesModal!=null&&templatesModal.activeSelf;
+        GameObject saveNameModal,loadLayoutsModal,activeModal;
+        TMP_InputField saveNameInput;
+        TMP_Text saveNameFeedback,loadLayoutsFeedback;
+        RectTransform savedLayoutsContent;
+        TMP_Text activeSaveLabel;
+        public bool ModalOpen=>activeModal!=null&&activeModal.activeSelf;
         readonly List<TMP_InputField> textInputs=new List<TMP_InputField>();
         public bool InputFocused { get {
             textInputs.RemoveAll(f=>!f);
@@ -55,7 +60,7 @@ namespace ModelRailway
             var image=Panel(name,parent,x,y,w,h,color??Palette.Panel,true);var button=image.gameObject.AddComponent<UnityEngine.UI.Button>();
             button.targetGraphic=image;var colors=button.colors;colors.highlightedColor=Palette.Muted;colors.pressedColor=Palette.Accent;button.colors=colors;
             var text=Text("Label",image.transform,label,10,0,w-20,h,16);text.alignment=TextAlignmentOptions.MidlineLeft;
-            if(click!=null)button.onClick.AddListener(()=>{click();EventSystem.current?.SetSelectedGameObject(null);});
+            if(click!=null)button.onClick.AddListener(()=>{EventSystem.current?.SetSelectedGameObject(null);click();});
             return button;
         }
         TMP_InputField Input(string name,Transform parent,string value,float x,float y,float w)
@@ -85,7 +90,9 @@ namespace ModelRailway
             var eventGo=new GameObject("Workshop EventSystem",typeof(EventSystem),typeof(InputSystemUIInputModule));eventGo.transform.SetParent(transform,false);
             BuildDesktopShell();
             BuildTemplates();
+            BuildNamedSaveDialogs();
             ShowTab("Track");
+            RefreshActiveSaveName();
         }
         void BuildTemplates()
         {
@@ -111,12 +118,71 @@ namespace ModelRailway
         }
         public void OpenTemplates()
         {
-            sim.PrepareForModal();workshopInput.interactable=false;templatesModal.SetActive(true);templatesModal.transform.SetAsLastSibling();
+            OpenModal(templatesModal);
             templateFeedback.text="Current board: "+sim.Layout.widthMm.ToString("0.###",Invariant)+" × "+sim.Layout.depthMm.ToString("0.###",Invariant)+" mm. Controllers in new layouts start Off.";
-            EventSystem.current?.SetSelectedGameObject(null);
         }
         public void CloseTemplates()
-        {templatesModal.SetActive(false);workshopInput.interactable=true;EventSystem.current?.SetSelectedGameObject(null);}
+        {if(activeModal==templatesModal)CloseModal();else templatesModal.SetActive(false);}
+        void OpenModal(GameObject modal)
+        {
+            sim.PrepareForModal();activeModal=modal;workshopInput.interactable=false;modal.SetActive(true);modal.transform.SetAsLastSibling();
+            EventSystem.current?.SetSelectedGameObject(null);
+        }
+        public void CloseModal()
+        {
+            if(activeModal)activeModal.SetActive(false);activeModal=null;workshopInput.interactable=true;EventSystem.current?.SetSelectedGameObject(null);
+        }
+        public void OpenSaveNameDialog()
+        {
+            saveNameInput.SetTextWithoutNotify("");saveNameFeedback.text="";OpenModal(saveNameModal);saveNameInput.Select();saveNameInput.ActivateInputField();
+        }
+        public void OpenLoadDialog()
+        {
+            loadLayoutsFeedback.text="";OpenModal(loadLayoutsModal);RefreshSavedLayouts();
+        }
+        public void RefreshActiveSaveName()
+        {
+            if(!activeSaveLabel)return;
+            string name=sim?.ActiveSaveName;
+            activeSaveLabel.text=string.IsNullOrEmpty(name)?"UNSAVED LAYOUT":"SAVED · "+name;
+            activeSaveLabel.color=string.IsNullOrEmpty(name)?Palette.Muted:Palette.Accent;
+        }
+        void CommitSaveName()
+        {
+            if(sim.CreateNamedSave(saveNameInput.text))CloseModal();
+            else saveNameFeedback.text=sim.Message;
+        }
+        void RefreshSavedLayouts()
+        {
+            foreach(Transform child in savedLayoutsContent){child.gameObject.SetActive(false);Destroy(child.gameObject);}
+            try
+            {
+                var saves=sim.SavedLayouts;
+                if(saves.Count==0)
+                {
+                    var empty=Text("No saved layouts",savedLayoutsContent,"No named layouts yet. Save this layout to create one.",8,0,650,48,15,Palette.Muted);
+                    empty.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().preferredHeight=48;
+                    return;
+                }
+                foreach(var save in saves)
+                {
+                    string safeName=(save.name??"").Replace("&","&amp;").Replace("<","&lt;").Replace(">","&gt;");
+                    string when=DateTime.TryParse(save.savedAtUtc,CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal,out var date)
+                        ?date.ToLocalTime().ToString("dd MMM yyyy  HH:mm",CultureInfo.CurrentCulture):"Saved layout";
+                    bool current=save.id==sim.ActiveSaveId;
+                    string label="<b>"+safeName+"</b>\n<size=12>"+(save.available?when:save.error??"Unavailable")+(current?"  ·  CURRENT":"")+"</size>";
+                    System.Action load=null;
+                    if(save.available)load=()=>{if(sim.LoadNamedSave(save.id))CloseModal();else loadLayoutsFeedback.text=sim.Message;};
+                    var row=Button("Saved layout "+save.id,savedLayoutsContent,label,0,0,680,58,load,
+                        current?Palette.Green:save.available?Palette.Panel:Palette.Ink);
+                    row.interactable=save.available;
+                    var rowText=row.GetComponentInChildren<TMP_Text>();rowText.fontSize=14;rowText.textWrappingMode=TextWrappingModes.Normal;
+                    rowText.rectTransform.sizeDelta=new Vector2(660,58);
+                    var element=row.gameObject.AddComponent<UnityEngine.UI.LayoutElement>();element.preferredWidth=680;element.preferredHeight=58;
+                }
+            }
+            catch(Exception e){loadLayoutsFeedback.text="Could not list saved layouts: "+e.Message;}
+        }
         public void ShowBoardDimensions()
         {width.SetTextWithoutNotify(sim.Layout.widthMm.ToString("R",Invariant));depth.SetTextWithoutNotify(sim.Layout.depthMm.ToString("R",Invariant));ShowFittingLimits();}
         public void ShowFittingLimits()

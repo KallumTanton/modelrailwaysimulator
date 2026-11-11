@@ -25,16 +25,41 @@ namespace ModelRailway
         }
         public void Save()
         {
-            CancelPlacement();EndControlEdit();try{LayoutPersistence.SaveAtomic(SavePath,LayoutPersistence.Serialize(Session));Message="Saved: "+SavePath;}catch(Exception e){Message="Save failed: "+e.Message;}
+            CancelPlacement();EndControlEdit();
+            if(string.IsNullOrEmpty(activeSaveId)){BeginSaveAs();return;}
+            try
+            {
+                if(!SaveStore.TryOverwrite(activeSaveId,LayoutPersistence.Serialize(Session),out var saved,out string error))
+                {Message=error??"Save failed.";return;}
+                activeSaveName=saved.name;hud.RefreshActiveSaveName();Message="Saved layout: "+activeSaveName+".";
+            }
+            catch(Exception e){Message="Save failed: "+e.Message;}
         }
-        public void Load()
+        public void BeginSaveAs(){PrepareForModal();hud.OpenSaveNameDialog();}
+        public bool CreateNamedSave(string name)
         {
             try
             {
-                string json=File.ReadAllText(SavePath);var loaded=LayoutPersistence.Deserialize(json);CancelPlacement();BeginEdit("Load layout");
-                Session=loaded;hud.ShowBoardDimensions();foreach(var c in Session.controllers)c.direction=TravelDirection.Off;selected.Clear();activeController=0;RebuildBoard();FinishEdit();Message="Layout loaded; controllers set to Off.";
+                if(!SaveStore.TryCreate(name,LayoutPersistence.Serialize(Session),out var saved,out string error))
+                {Message=error??"Could not create the saved layout.";return false;}
+                activeSaveId=saved.id;activeSaveName=saved.name;hud.RefreshActiveSaveName();Message="Saved new layout: "+activeSaveName+".";return true;
             }
-            catch(Exception e){Message="Load failed: "+e.Message;}
+            catch(Exception e){Message="Save failed: "+e.Message;return false;}
+        }
+        public void Load()
+        {
+            PrepareForModal();hud.OpenLoadDialog();
+        }
+        public bool LoadNamedSave(string id)
+        {
+            try
+            {
+                if(!SaveStore.TryLoad(id,out var saved,out string json,out string error)){Message="Load failed: "+(error??"Saved layout could not be read.");return false;}
+                var loaded=LayoutPersistence.Deserialize(json);PrepareForModal();BeginEdit("Load saved layout: "+saved.name,true);
+                Session=loaded;foreach(var c in Session.controllers)c.direction=TravelDirection.Off;selected.Clear();activeController=0;RebuildBoard();
+                activeSaveId=saved.id;activeSaveName=saved.name;FinishEdit();hud.ShowBoardDimensions();hud.RefreshActiveSaveName();Message="Loaded layout: "+activeSaveName+". Controllers are Off.";return true;
+            }
+            catch(Exception e){Message="Load failed: "+e.Message;return false;}
         }
         public void ExportCsv(){try{LayoutPersistence.SaveAtomic(CsvPath,LayoutPersistence.ConstructionCsv(Layout));PlanningDeliverables.Export(Session,Path.Combine(Path.GetDirectoryName(CsvPath),"layout-planning.csv"));Message="Exported tracks, planning, measurements, scenics and advisories: "+Path.GetDirectoryName(CsvPath);}catch(Exception e){Message="Export failed: "+e.Message;}}
         public void PrepareForModal()

@@ -6,19 +6,31 @@ namespace ModelRailway
     // Complete committed edit transactions, independent of the ongoing simulation.
     public sealed class LayoutHistory
     {
-        public sealed class Entry { public string label, before, after; }
+        public sealed class Entry
+        {
+            public string label, before, after;
+            public bool hasSaveContext;
+            public string beforeSaveId, beforeSaveName, afterSaveId, afterSaveName;
+        }
         readonly List<Entry> entries = new List<Entry>();
         int position;
         public int Capacity { get; set; } = 10;
         public int UndoCount => position;
         public int RedoCount => entries.Count - position;
+        public Entry LastTransition { get; private set; }
         public string UndoLabel => position > 0 ? entries[position - 1].label : "";
         public string RedoLabel => position < entries.Count ? entries[position].label : "";
         public void Record(string label, string before, string after)
+            => Record(label,before,after,false,null,null,null,null);
+        public void RecordWithSaveContext(string label,string before,string after,string beforeId,string beforeName,string afterId,string afterName)
+            => Record(label,before,after,true,beforeId,beforeName,afterId,afterName);
+        void Record(string label,string before,string after,bool hasSaveContext,string beforeId,string beforeName,string afterId,string afterName)
         {
-            if(before == after) return;
+            bool saveContextChanged=hasSaveContext&&(!string.Equals(beforeId,afterId,StringComparison.Ordinal)||!string.Equals(beforeName,afterName,StringComparison.Ordinal));
+            if(before == after&&!saveContextChanged) return;
             if(position < entries.Count) entries.RemoveRange(position, entries.Count - position);
-            entries.Add(new Entry { label = label, before = before, after = after }); position++;
+            entries.Add(new Entry { label=label,before=before,after=after,hasSaveContext=hasSaveContext,
+                beforeSaveId=beforeId,beforeSaveName=beforeName,afterSaveId=afterId,afterSaveName=afterName }); position++;
             Trim();
         }
         public void Trim()
@@ -26,8 +38,10 @@ namespace ModelRailway
             Capacity = Math.Max(1, Capacity);
             while(entries.Count > Capacity) { entries.RemoveAt(0); position = Math.Max(0, position - 1); }
         }
-        public string Undo() => position > 0 ? entries[--position].before : null;
-        public string Redo() => position < entries.Count ? entries[position++].after : null;
+        public string Undo()
+        { if(position<=0){LastTransition=null;return null;}LastTransition=entries[--position];return LastTransition.before; }
+        public string Redo()
+        { if(position>=entries.Count){LastTransition=null;return null;}LastTransition=entries[position++];return LastTransition.after; }
     }
     // A rigid operation on complete connected components. No rendered transforms are read.
     public sealed class TrackMovement

@@ -2,6 +2,7 @@ using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 
 namespace ModelRailway
 {
@@ -18,12 +19,18 @@ namespace ModelRailway
             var header=Panel("Header",canvas,0,0,0,HeaderHeight,Palette.Ink,true).rectTransform;
             header.anchorMax=new Vector2(1,1);
             Text("Brand",header,"MODEL RAILWAY / WORKSHOP",18,10,440,30,20).fontStyle=FontStyles.Bold;
-            overview=Text("Layout summary",header,"",470,14,730,24,14,Palette.Muted);
+            overview=Text("Layout summary",header,"",470,14,700,24,14,Palette.Muted);
+            activeSaveLabel=Text("Active saved layout",header,"UNSAVED LAYOUT",1180,15,218,22,12,Palette.Muted);
+            activeSaveLabel.alignment=TextAlignmentOptions.MidlineRight;
             var actions=Rect("Header actions",header,0,8,500,32);
             actions.anchorMin=actions.anchorMax=new Vector2(1,1);actions.pivot=new Vector2(1,1);actions.anchoredPosition=new Vector2(-12,-8);
             undoButton=Button("Undo",actions,"Undo",0,0,80,32,sim.Undo);
             redoButton=Button("Redo",actions,"Redo",86,0,80,32,sim.Redo);
-            Button("Save",actions,"Save",172,0,80,32,sim.Save);
+            Button("Save",actions,"Save",172,0,80,32,()=>
+            {
+                if(Keyboard.current!=null&&Keyboard.current.ctrlKey.isPressed)sim.BeginSaveAs();
+                else sim.Save();
+            });
             Button("Load",actions,"Load",258,0,80,32,sim.Load);
             Button("Export",actions,"Export CSV",344,0,156,32,sim.ExportCsv);
 
@@ -228,6 +235,7 @@ namespace ModelRailway
             sim.SetWorkspaceViewport(new Rect(left/width,DockHeight/height,(width-left)/width,Mathf.Max(1,height-DockHeight-HeaderHeight)/height));
             for(int i=0;i<viewButtons.Length;i++)viewButtons[i].color=sim.ViewMode==i?Palette.Green:Palette.Panel;
             nextControllerButton.interactable=sim.Session.controllers.Count>1;
+            RefreshActiveSaveName();
         }
     }
 }
