@@ -112,6 +112,9 @@ namespace ModelRailway
         public double BranchTailMm => geometryId=="fitted-turnout-v1" ? (heelOffsetMm-BranchRadiusMm*(1-Math.Cos(angleDegrees*Math.PI/180)))/Math.Sin(angleDegrees*Math.PI/180) : branchTailMm;
         public double RouteLength(int route) => IsPoint&&route==1 ? toeLeadMm+BranchRadiusMm*angleDegrees*Math.PI/180+BranchTailMm : LengthMm;
         public int RouteEnd(int route) => IsPoint&&route==1 ? 2 : 1;
+        public double MinimumRadius(int route) => Flex?.TightestRadiusMm ??
+            (IsPoint ? route == 1 ? BranchRadiusMm : double.PositiveInfinity :
+                IsCurve ? radiusMm : double.PositiveInfinity);
         public MmPoint RoutePoint(double s,int route)
         {
             if(!IsPoint||route==0)return Point(s);

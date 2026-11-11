@@ -5,6 +5,7 @@ namespace ModelRailway
     {
         protected override void BuildBody(Transform body)
         {
+            if (Model.Kind != "locomotive") { StockBodyVisual.Build(body, Model.Definition); return; }
             RailVisual.Shape("Running plate",body,new Vector3(0,0.014f,0),new Vector3(0.028f,0.005f,0.082f),Palette.Ink,collider:true);
             var boiler=RailVisual.Shape("Boiler",body,new Vector3(0,0.026f,0.01f),new Vector3(0.021f,0.025f,0.021f),Palette.Green,PrimitiveType.Cylinder);
             boiler.transform.localRotation=Quaternion.Euler(90,0,0);

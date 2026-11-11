@@ -30,7 +30,7 @@ namespace ModelRailway.Editor
             Check(report.Contains("authored_length")&&report.Contains("fitted_through_route_length")&&report.Contains("fitted_branch_route_length"),"report separates authored, fitted through and fitted branch lengths");
             Check(report.Contains("scale_gauge")&&report.Contains("advisory_findings"),"report includes gauge and diagnostics summary");
             var removable=loaded.layout.measurements.Single();loaded.layout.measurements.Remove(removable);Check(loaded.layout.measurements.Count==0,"measurement can be removed from saved model");
-            string legacy=json.Replace("\"version\":11","\"version\":5");var old=LayoutPersistence.Deserialize(legacy);
+            string legacy=json.Replace("\"version\":12","\"version\":5");var old=LayoutPersistence.Deserialize(legacy);
             Check(old.layout.measurements.Count==0&&old.layout.trackClearanceThresholdMm==40,"version five migrates with planning defaults");
             return "PASS: "+checks+" planning assertions: analytic measurements, v9 round trip, v5 migration, diagnostics and report export.";
         }

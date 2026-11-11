@@ -84,27 +84,41 @@ namespace ModelRailway
     {
         public int wheels;
         public double offsetMm, axleSpacingMm;
-        public BogieDefinition(int wheels, double offsetMm, double axleSpacingMm = 0)
+        public bool Pivoting { get; }
+        public double WheelRadiusMm { get; }
+        public BogieDefinition(int wheels, double offsetMm, double axleSpacingMm = 0, bool pivoting = false, double wheelRadiusMm = 6.5)
         {
-            if (wheels != 2 && wheels != 4) throw new ArgumentOutOfRangeException(nameof(wheels), "Only 2- and 4-wheel bogies are supported.");
-            if (wheels == 4 && axleSpacingMm <= 0) throw new ArgumentOutOfRangeException(nameof(axleSpacingMm));
+            if (wheels < 2 || wheels > (pivoting ? 6 : 8) || wheels % 2 != 0)
+                throw new ArgumentOutOfRangeException(nameof(wheels));
+            if (!double.IsFinite(offsetMm)) throw new ArgumentOutOfRangeException(nameof(offsetMm));
+            if (!double.IsFinite(axleSpacingMm) || (wheels > 2 && axleSpacingMm <= 0))
+                throw new ArgumentOutOfRangeException(nameof(axleSpacingMm));
+            if (!double.IsFinite(wheelRadiusMm) || wheelRadiusMm <= 0)
+                throw new ArgumentOutOfRangeException(nameof(wheelRadiusMm));
             this.wheels = wheels; this.offsetMm = offsetMm; this.axleSpacingMm = axleSpacingMm;
+            Pivoting = pivoting; WheelRadiusMm = wheelRadiusMm;
         }
         public IEnumerable<double> AxleOffsets()
         {
-            if (wheels == 2) yield return offsetMm;
-            else { yield return offsetMm - axleSpacingMm / 2; yield return offsetMm + axleSpacingMm / 2; }
+            int count = wheels / 2;
+            for (int i = 0; i < count; i++) yield return offsetMm + (i - (count - 1) / 2.0) * axleSpacingMm;
         }
     }
     public class RollingStockModel
     {
         public string id = Guid.NewGuid().ToString("N");
         public string scaleId = "oo";
-        public virtual string Kind => "locomotive";
-        public virtual string Label => "0-4-0 tank locomotive";
-        public virtual bool Powered => false;
-        public virtual double CouplingSpanMm => 100;
-        public readonly List<BogieDefinition> bogies = new List<BogieDefinition> { new BogieDefinition(4, 0, 32) };
+        public StockDefinition Definition { get; }
+        public string Kind => Definition.Id;
+        public string Label => Definition.Label;
+        public bool Powered => Definition.Powered;
+        public double CouplingSpanMm => Definition.CouplingSpanMm;
+        public readonly List<BogieDefinition> bogies;
+        protected RollingStockModel(StockDefinition definition)
+        {
+            Definition = definition;
+            bogies = new List<BogieDefinition>(definition.RunningGear());
+        }
         public TrackCursor cursor;
         public bool placed, dragging;
         public double speedMmPerSecond;
@@ -125,15 +139,64 @@ namespace ModelRailway
             }
         }
         public bool CanOccupy(TrackCursor at, List<TrackCursor> output = null)
+            => CanOccupy(at, out _, output);
+        internal bool CanOccupy(TrackCursor at, out bool radiusLimited, List<TrackCursor> output = null)
         {
-            if (at.track == null || at.track.spec.scaleId != scaleId) return false;
+            radiusLimited = false;
             output?.Clear();
+            if (at.track == null || at.track.spec.scaleId != scaleId) return false;
             foreach (var b in bogies) foreach (double offset in b.AxleOffsets())
             {
-                if (!at.Offset(offset, out var axle)) return false;
+                if (!at.Offset(offset, out var axle) || (radiusLimited = !FitsRadius(axle)))
+                {
+                    output?.Clear();
+                    return false;
+                }
                 output?.Add(axle);
             }
             return true;
+        }
+        bool FitsRadius(TrackCursor at)
+            => at.track.spec.MinimumRadius(at.route) + 1e-8 >= Definition.MinimumRadiusMm;
+
+        public bool TryRunningGearPose(BogieDefinition group, out TrackPoint3 pivot, out TrackVector3 direction)
+        {
+            pivot = default; direction = default;
+            double half = (group.wheels / 2 - 1) * group.axleSpacingMm / 2;
+            if (!cursor.Offset(group.offsetMm - half, out var rear) || !cursor.Offset(group.offsetMm + half, out var front))
+                return false;
+            var span = front.Position3D - rear.Position3D;
+            pivot = rear.Position3D + span / 2;
+            direction = half > 0 && span.Length > 1e-8 ? span.Normalized : rear.Tangent3D;
+            return true;
+        }
+
+        public void BodyPose(out TrackPoint3 position, out TrackVector3 direction)
+        {
+            position = cursor.Position3D; direction = cursor.Tangent3D;
+            // Keep the original chassis presentation for existing stock types.
+            if (Kind == "locomotive" || Kind == "open-wagon" || Kind == "goods-van") return;
+            BogieDefinition rear = null, front = null, fixedGroup = null;
+            foreach (var group in bogies)
+            {
+                if (group.Pivoting)
+                {
+                    if (rear == null || group.offsetMm < rear.offsetMm) rear = group;
+                    if (front == null || group.offsetMm > front.offsetMm) front = group;
+                }
+                else if (fixedGroup == null || group.wheels > fixedGroup.wheels) fixedGroup = group;
+            }
+            if (rear != null && front != rear && TryRunningGearPose(rear, out var a, out _) &&
+                TryRunningGearPose(front, out var b, out _) && (b - a).Length > 1e-8)
+            {
+                direction = (b - a).Normalized;
+                position = a + (b - a) / 2 - direction * ((rear.offsetMm + front.offsetMm) / 2);
+            }
+            else if (fixedGroup != null && TryRunningGearPose(fixedGroup, out var pivot, out var forward))
+            {
+                direction = forward;
+                position = pivot - forward * fixedGroup.offsetMm;
+            }
         }
         public bool Coupler(int end, out TrackCursor at) => cursor.Offset((end == 0 ? -1 : 1) * CouplingSpanMm / 2, out at);
         public void Tick(double seconds)
@@ -158,18 +221,20 @@ namespace ModelRailway
     }
     public sealed class LocomotiveModel : RollingStockModel
     {
-        public override bool Powered => true;
+        public LocomotiveModel(string kind = "locomotive") : base(DefinitionFor(kind)) { }
+        static StockDefinition DefinitionFor(string kind)
+        {
+            var definition = RollingStockCatalogue.Find(kind);
+            return definition?.Powered == true ? definition : throw new ArgumentException("Unknown locomotive type.", nameof(kind));
+        }
     }
     public sealed class WagonModel : RollingStockModel
     {
-        public readonly string wagonKind;
-        public override string Kind => wagonKind;
-        public override string Label => wagonKind == "open-wagon" ? "Open mineral wagon" : "Covered goods van";
-        public override double CouplingSpanMm => wagonKind == "open-wagon" ? 90 : 100;
-        public WagonModel(string kind = "open-wagon")
+        public WagonModel(string kind = "open-wagon") : base(DefinitionFor(kind)) { }
+        static StockDefinition DefinitionFor(string kind)
         {
-            if(kind != "open-wagon" && kind != "goods-van") throw new ArgumentException("Unknown wagon type.");
-            wagonKind = kind; bogies.Clear(); bogies.Add(new BogieDefinition(4, 0, kind == "open-wagon" ? 36 : 42));
+            var definition = RollingStockCatalogue.Find(kind);
+            return definition?.Powered == false ? definition : throw new ArgumentException("Unknown unpowered stock type.", nameof(kind));
         }
     }
 }

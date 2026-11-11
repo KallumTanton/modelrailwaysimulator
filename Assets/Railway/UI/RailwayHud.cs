@@ -202,16 +202,21 @@ namespace ModelRailway
         void BuildStock(Transform parent)
         {
             Text("Heading",parent,"ROLLING STOCK",14,0,292,34,23,Palette.Accent);
-            Text("Stock description",parent,"OO / tension-lock couplings",14,43,292,30,15,Palette.Muted);
-            DragButton(parent,"0-4-0 tank locomotive\n<size=12>Four driving wheels · 32 mm wheelbase</size>",99,sim.BeginLocomotive);
-            DragButton(parent,"Open mineral wagon\n<size=12>Four wheels · 36 mm wheelbase</size>",153,()=>sim.BeginWagon("open-wagon"));
-            DragButton(parent,"Covered goods van\n<size=12>Four wheels · 42 mm wheelbase</size>",207,()=>sim.BeginWagon("goods-van"));
-            DragButton(parent,"Uncoupling ramp\n<size=12>40 mm · straight track · select + U</size>",261,sim.BeginRamp);
-            Text("Stock instructions",parent,"Drag onto clear rails. F reverses stock.\nTouch tension-lock ends to couple.\n\nStop slack couplers over a raised ramp to release them. Pulling trains stay coupled; buffers still push with hooks raised.",14,325,292,140,15);
-            Button("Toggle ramp",parent,"Raise / lower selected ramp [U]",14,477,292,40,sim.ToggleSelectedRamps);
-            Button("Shunting demo",parent,"Templates / shunting layouts",14,529,292,42,OpenTemplates,Palette.Green);
-            Button("Remove stock",parent,"Return all rolling stock",14,583,292,40,sim.RemoveLocomotives);
-            Text("Future stock",parent,"Templates include a shunting oval with coupled stock. Two- and four-wheel bogies supported.",14,634,292,40,13,Palette.Muted);
+            Text("Stock description",parent,"OO · Radius / clearance W × H / weight",14,43,292,40,14,Palette.Muted);
+            float y = 91;
+            foreach (var part in RollingStockCatalogue.Parts)
+            {
+                string label = FormattableString.Invariant(
+                    $"{part.Label}\n<size=12>R{part.MinimumRadiusMm:0} · {part.ClearanceWidthMm:0} × {part.ClearanceHeightMm:0} mm · {part.WeightGrams:0} g</size>");
+                var entry = DragButton(parent,label,y,()=>sim.BeginStock(part.Id));
+                entry.name = "Stock " + part.Id;
+                y += 54;
+            }
+            DragButton(parent,"Uncoupling ramp\n<size=12>40 mm · straight track · select + U</size>",y,sim.BeginRamp);
+            Text("Stock instructions",parent,"Drag onto clear rails. F reverses stock.\nTouch tension-lock ends to couple.\n\nStop slack couplers over a raised ramp to release them. Pulling trains stay coupled; buffers still push with hooks raised.",14,y+64,292,140,15);
+            Button("Toggle ramp",parent,"Raise / lower selected ramp [U]",14,y+216,292,40,sim.ToggleSelectedRamps);
+            Button("Shunting demo",parent,"Templates / shunting layouts",14,y+268,292,42,OpenTemplates,Palette.Green);
+            Button("Remove stock",parent,"Return all rolling stock",14,y+322,292,40,sim.RemoveLocomotives);
         }
         public void ShowTab(string name)
         {

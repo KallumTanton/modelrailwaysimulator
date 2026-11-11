@@ -22,9 +22,11 @@ namespace ModelRailway
         }
         public void BeginLocomotive()=>BeginStock("locomotive");
         public void BeginWagon(string kind)=>BeginStock(kind);
-        void BeginStock(string kind)
+        public void BeginStock(string kind)
         {
-            PreparePlacement("Place rolling stock");heldStock=kind=="locomotive"?(RollingStockModel)new LocomotiveModel():new WagonModel(kind);
+            var definition = RollingStockCatalogue.Find(kind);
+            if (definition == null) return;
+            PreparePlacement("Place rolling stock");heldStock=definition.Powered?(RollingStockModel)new LocomotiveModel(kind):new WagonModel(kind);
             stockPreview=heldStock.Powered?(RollingStockView)View<LocomotiveView>(heldStock.Label):View<WagonView>(heldStock.Label);stockPreview.Build(heldStock);
             Message="Drag onto rails. F reverses. Bring tension-lock ends together to couple.";
         }
@@ -64,7 +66,13 @@ namespace ModelRailway
             else if(heldStock!=null)
             {
                 valid=NearestRail(point,railPoint,out var at);at.forward=reverseStock?-1:1;
-                if(valid)valid=heldStock.CanOccupy(at)&&!CouplingSystem.Overlaps(Session,heldStock,at);
+                if(valid)
+                {
+                    valid=heldStock.CanOccupy(at,out bool tightCurve)&&!CouplingSystem.Overlaps(Session,heldStock,at);
+                    Message = tightCurve
+                        ? FormattableString.Invariant($"{heldStock.Label} needs a radius of at least {heldStock.Definition.MinimumRadiusMm:0} mm.")
+                        : valid ? "Place " + heldStock.Label + "." : "Choose clear rails with room for every axle.";
+                }
                 if(valid){heldStock.cursor=at;heldStock.placed=true;heldStock.dragging=false;stockPreview.Present(0,Session,true);heldStock.dragging=true;}
                 else stockPreview.Preview(point,false);
             }

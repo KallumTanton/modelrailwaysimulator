@@ -23,7 +23,7 @@ namespace ModelRailway
     }
     public static partial class LayoutPersistence
     {
-        const int Version = 11;
+        const int Version = 12;
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         static string N(double value)
         {
@@ -87,16 +87,7 @@ namespace ModelRailway
             {
                 if (!l.placed) continue;
                 if (comma) b.Append(','); comma = true;
-                b.Append("{\"id\":").Append(Q(l.id)).Append(",\"scaleId\":").Append(Q(l.scaleId)).Append(",\"track\":").Append(Q(l.cursor.track.id))
-                 .Append(",\"distanceMm\":").Append(N(l.cursor.distanceMm)).Append(",\"forward\":").Append(l.cursor.forward).Append(",\"route\":").Append(l.cursor.route).Append(",\"speedMmPerSecond\":").Append(N(l.speedMmPerSecond)).Append(",\"bogies\":[");
-                bool bc = false;
-                foreach (var bogie in l.bogies)
-                {
-                    if (bc) b.Append(','); bc = true;
-                    b.Append("{\"wheels\":").Append(bogie.wheels).Append(",\"offsetMm\":").Append(N(bogie.offsetMm))
-                     .Append(",\"axleSpacingMm\":").Append(N(bogie.axleSpacingMm)).Append('}');
-                }
-                b.Append("]}");
+                WriteStock(b,l);
             }
             b.Append("],\"wagons\":["); comma=false;
             foreach(var wagon in session.wagons)
@@ -144,7 +135,9 @@ namespace ModelRailway
             {
                 if(comma)b.Append(',');comma=true;
                 b.Append("{\"wheels\":").Append(bogie.wheels).Append(",\"offsetMm\":").Append(N(bogie.offsetMm))
-                 .Append(",\"axleSpacingMm\":").Append(N(bogie.axleSpacingMm)).Append('}');
+                 .Append(",\"axleSpacingMm\":").Append(N(bogie.axleSpacingMm))
+                 .Append(",\"pivoting\":").Append(bogie.Pivoting ? "true" : "false")
+                 .Append(",\"wheelRadiusMm\":").Append(N(bogie.WheelRadiusMm)).Append('}');
             }
             b.Append("]}");
         }
@@ -160,7 +153,22 @@ namespace ModelRailway
         public class RampRecord { public string id, track; public double distanceMm, lengthMm; public bool raised; }
         public class ScenicRecord { public string id, definitionId; public double xMm,zMm,yawRadians,baseMm; public ScenicGeometryRecord geometry; }
         public class CouplingRecord { public string a,b; public int endA,endB; public bool tension; }
-        public class BogieRecord { public int wheels; public double offsetMm, axleSpacingMm; }
+        public class BogieRecord { public int wheels; public bool pivoting; public double offsetMm, axleSpacingMm, wheelRadiusMm; }
+        static void ReadRunningGear(RollingStockModel stock, BogieRecord[] records, int version)
+        {
+            Require(records != null && records.Length > 0 && records.Length <= 16, "Invalid axle group collection.");
+            stock.bogies.Clear();
+            foreach (var record in records)
+            {
+                Require(record != null, "Invalid axle group.");
+                bool pivot = version >= 12 && record.pivoting;
+                double radius = version >= 12 ? record.wheelRadiusMm : 6.5;
+                Require(record.wheels >= 2 && record.wheels <= (version < 12 ? 4 : pivot ? 6 : 8) && record.wheels % 2 == 0 &&
+                    Finite(record.offsetMm) && Finite(record.axleSpacingMm) && (record.wheels == 2 || record.axleSpacingMm > 0) &&
+                    Finite(radius) && radius > 0, "Invalid axle group dimensions.");
+                stock.bogies.Add(new BogieDefinition(record.wheels, record.offsetMm, record.axleSpacingMm, pivot, radius));
+            }
+        }
         static void Require(bool condition, string message) { if (!condition) throw new InvalidDataException(message); }
         static bool Finite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);
         public static LayoutSession Deserialize(string json)
@@ -246,20 +254,20 @@ namespace ModelRailway
             {
                 Require(map.ContainsKey(r.track) && r.route>=0&&r.route<map[r.track].spec.RouteCount&&Finite(r.distanceMm) && r.distanceMm >= 0 && r.distanceMm <= map[r.track].RouteLength(r.route) && Math.Abs(r.forward) == 1, "Invalid locomotive cursor.");
                 Require(Finite(r.speedMmPerSecond),"Invalid locomotive speed.");
-                var loco = new LocomotiveModel { id = r.id, scaleId = r.scaleId, placed = true, speedMmPerSecond=r.speedMmPerSecond, cursor = new TrackCursor(map[r.track], r.distanceMm, r.forward,r.route) };
-                Require(r.bogies != null && r.bogies.Length > 0 && r.bogies.Length <= 16, "Invalid bogie collection.");
-                loco.bogies.Clear();
-                foreach (var b in r.bogies) { Require(Finite(b.offsetMm) && Finite(b.axleSpacingMm), "Invalid bogie dimensions."); loco.bogies.Add(new BogieDefinition(b.wheels, b.offsetMm, b.axleSpacingMm)); }
+                string kind = d.version < 12 ? "locomotive" : r.kind;
+                Require(RollingStockCatalogue.Find(kind)?.Powered == true, "Unknown locomotive definition.");
+                var loco = new LocomotiveModel(kind) { id = r.id, scaleId = r.scaleId, placed = true, speedMmPerSecond=r.speedMmPerSecond, cursor = new TrackCursor(map[r.track], r.distanceMm, r.forward,r.route) };
+                ReadRunningGear(loco, r.bogies, d.version);
                 Require(loco.CanOccupy(loco.cursor, loco.axles), "Locomotive wheelsets do not fit on connected rails."); session.locomotives.Add(loco);
             }
             foreach(var r in d.wagons ?? Array.Empty<LocoRecord>())
             {
-                Require(r.kind=="open-wagon"||r.kind=="goods-van","Unknown wagon definition.");
+                Require(d.version < 12 ? r.kind == "open-wagon" || r.kind == "goods-van" :
+                    RollingStockCatalogue.Find(r.kind)?.Powered == false, "Unknown unpowered stock definition.");
                 Require(map.ContainsKey(r.track)&&r.route>=0&&r.route<map[r.track].spec.RouteCount&&Finite(r.distanceMm)&&r.distanceMm>=0&&r.distanceMm<=map[r.track].RouteLength(r.route)&&Math.Abs(r.forward)==1,"Invalid wagon cursor.");
                 Require(Finite(r.speedMmPerSecond),"Invalid wagon speed.");
                 var wagon=new WagonModel(r.kind){id=r.id,scaleId=r.scaleId,placed=true,speedMmPerSecond=r.speedMmPerSecond,cursor=new TrackCursor(map[r.track],r.distanceMm,r.forward,r.route)};
-                Require(r.bogies!=null&&r.bogies.Length>0&&r.bogies.Length<=16,"Invalid wagon bogies.");wagon.bogies.Clear();
-                foreach(var bogie in r.bogies){Require(Finite(bogie.offsetMm)&&Finite(bogie.axleSpacingMm),"Invalid bogie measurements.");wagon.bogies.Add(new BogieDefinition(bogie.wheels,bogie.offsetMm,bogie.axleSpacingMm));}
+                ReadRunningGear(wagon, r.bogies, d.version);
                 Require(wagon.CanOccupy(wagon.cursor,wagon.axles),"Wagon wheelsets do not fit on rails.");session.wagons.Add(wagon);
             }
             var ids=new HashSet<string>(map.Keys);

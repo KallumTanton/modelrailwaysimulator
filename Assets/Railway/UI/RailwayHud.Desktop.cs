@@ -75,7 +75,7 @@ namespace ModelRailway
             {
                 string name=names[i];
                 var scroll=ScrollArea(name+" scroll",panel,46);
-                float height=name=="Planning"?800:name=="Rolling Stock"||name=="Power"?690:name=="Track"?2100:name=="Jobs"?800:560;
+                float height=name=="Planning"?800:name=="Rolling Stock"?470+54*RollingStockCatalogue.Parts.Count:name=="Power"?690:name=="Track"?2100:name=="Jobs"?800:560;
                 var content=FixedScrollBody(scroll,name+" content",320,height);
                 tabs[name]=scroll.gameObject;
                 switch(name)

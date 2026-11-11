@@ -234,7 +234,7 @@ namespace ModelRailway.Editor
             var upper = construction.Place(raised, new LayoutHistory());
             Check(upper.Allowed && upper.preview.elevationMm == 40 &&
                 TrackElevation.Supports(raised.layout).Any(s => s.trackId == upper.preview.id), "level raised flex carries supports");
-            var v10 = LayoutPersistence.Serialize(new LayoutSession()).Replace("\"version\":11", "\"version\":10");
+            var v10 = LayoutPersistence.Serialize(new LayoutSession()).Replace("\"version\":12", "\"version\":10");
             Check(LayoutPersistence.Deserialize(v10).layout.tracks.Count == 0, "version 10 remains readable");
         }
 

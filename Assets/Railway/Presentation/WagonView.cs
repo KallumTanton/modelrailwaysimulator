@@ -5,6 +5,8 @@ namespace ModelRailway
     {
         protected override void BuildBody(Transform parent)
         {
+            if (Model.Kind != "open-wagon" && Model.Kind != "goods-van")
+            { StockBodyVisual.Build(parent, Model.Definition); return; }
             bool open=Model.Kind=="open-wagon";float half=open?0.034f:0.039f;
             RailVisual.Shape("Wagon chassis",parent,new Vector3(0,0.012f,0),new Vector3(0.028f,0.006f,half*2),Palette.Ink,collider:true);
             if(open)

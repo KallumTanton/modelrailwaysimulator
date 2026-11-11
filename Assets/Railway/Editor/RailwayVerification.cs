@@ -58,14 +58,100 @@ namespace ModelRailway.Editor
             Check(!curve.TrySetGrade(double.NaN, 0, grade), "non-finite grade profiles are rejected");
             string saved = LayoutPersistence.Serialize(session);
             var restored = LayoutPersistence.Deserialize(saved);
-            Check(LayoutPersistence.Serialize(restored) == saved, "version 11 grade and topology round trip exactly");
+            Check(LayoutPersistence.Serialize(restored) == saved, "version 12 grade and topology round trip exactly");
             Bits(restored.layout.tracks[1].RouteLength(0), curve.RouteLength(0), "restored length is bit-exact");
         }
+        static void VerifyRollingStockCatalogue()
+        {
+            var expected = new Dictionary<string, (int axles, int pivots)>
+            {
+                ["locomotive"] = (2,0), ["open-wagon"] = (2,0), ["goods-van"] = (2,0),
+                ["long-wagon"] = (2,0), ["short-coach"] = (2,0), ["bogie-coach"] = (4,2),
+                ["tender-3-axle"] = (3,0), ["tender-4-axle"] = (4,0),
+                ["diesel-bo-bo"] = (4,2), ["electric-bo-bo"] = (4,2),
+                ["diesel-co-co"] = (6,2), ["electric-co-co"] = (6,2),
+                ["steam-0-6-0"] = (3,0), ["steam-2-6-0"] = (4,1),
+                ["steam-4-6-0"] = (5,1), ["steam-4-8-2"] = (7,1)
+            };
+            Check(expected.Count == RollingStockCatalogue.Parts.Count, "catalogue includes all requested running gear");
+            foreach (var part in RollingStockCatalogue.Parts)
+            {
+                var session = new LayoutSession();
+                var track = new TrackModel(RailwayCatalogue.Track("r3-45"), default);
+                session.layout.tracks.Add(track);
+                RollingStockModel vehicle = part.Powered ? new LocomotiveModel(part.Id) : new WagonModel(part.Id);
+                var (axleCount, pivotCount) = expected[part.Id];
+                Check(vehicle.bogies.Count(g => g.Pivoting) == pivotCount && part.AxleCount == axleCount,
+                    part.Id + " axle groups");
+                Check(part.ClearanceWidthMm > 0 && part.ClearanceHeightMm > 0 && part.WeightGrams > 0 &&
+                    part.MinimumRadiusMm > 0 && part.CouplingSpanMm >= part.LengthMm, part.Id + " physical data");
+                vehicle.cursor = new TrackCursor(track, track.RouteLength(0) / 2, -1);
+                vehicle.placed = true;
+                if (vehicle is LocomotiveModel powered) session.locomotives.Add(powered);
+                else session.wagons.Add((WagonModel)vehicle);
+                Check(vehicle.CanOccupy(vehicle.cursor, vehicle.axles) && vehicle.axles.Count == axleCount, part.Id + " wheelsets fit");
+                foreach (var axle in vehicle.axles)
+                    Near((axle.Position - new MmPoint(505,0)).Length, 505, 1e-9, part.Id + " follows the rail");
+                vehicle.BodyPose(out _, out var bodyDirection);
+                foreach (var group in vehicle.bogies.Where(g => g.Pivoting))
+                {
+                    Check(vehicle.TryRunningGearPose(group, out _, out var direction), part.Id + " pivot has a pose");
+                    Near(direction.Length, 1, 1e-12, part.Id + " pivot direction is normalised");
+                    Check((direction - bodyDirection).Length > 0.01, part.Id + " bogie turns independently of body");
+                }
+                string json = LayoutPersistence.Serialize(session);
+                Check(LayoutPersistence.Serialize(LayoutPersistence.Deserialize(json)) == json, part.Id + " running gear round trip");
+            }
+            var large = new LocomotiveModel("steam-4-8-2");
+            var tight = new TrackModel(RailwayCatalogue.Track("r1-45"), default);
+            Check(!large.CanOccupy(new TrackCursor(tight, 145, 1)), "large locomotive rejects tight radius");
+            var point = new TrackModel(RailwayCatalogue.Track("p-small-v2-r"), default);
+            Check(large.CanOccupy(new TrackCursor(point, 84, 1)), "large locomotive fits a small turnout's straight route");
+            point.selectedRoute = 1;
+            Check(!large.CanOccupy(new TrackCursor(point, 84, 1, 1)), "large locomotive rejects the same turnout's branch radius");
+
+            var restricted = new LayoutSession();
+            var approach = new TrackModel(RailwayCatalogue.Track("s335"), new MmPoint(0,-335));
+            restricted.layout.tracks.Add(approach); restricted.layout.tracks.Add(tight);
+            Check(restricted.layout.ConnectTouching(tight) == 1, "tight curve connects to its approach");
+            large.placed = true; large.cursor = new TrackCursor(approach, 200, 1);
+            restricted.locomotives.Add(large);
+            restricted.controllers.Add(new ControllerModel { feeder = approach, direction = TravelDirection.Right, throttle = .8 });
+            var supply = new AnalogueDcSystem();
+            var movement = new CouplingSystem();
+            supply.Solve(restricted.layout, restricted.controllers, restricted.locomotives);
+            for (int i = 0; i < 500; i++) movement.Tick(restricted, .01);
+            double leading = large.bogies.SelectMany(g => g.AxleOffsets()).Max();
+            Near(large.cursor.distanceMm + leading, approach.RouteLength(0), 1e-6, "leading axle stops at the tight curve");
+            Check(large.speedMmPerSecond == 0 && large.CanOccupy(large.cursor), "radius stop keeps the vehicle on rails");
+
+            var run = new LayoutSession { layout = Circle("r3-45") };
+            var engine = new LocomotiveModel("diesel-co-co") { placed = true, cursor = new TrackCursor(run.layout.tracks[0], 340, 1) };
+            var coach = new WagonModel("bogie-coach") { placed = true };
+            Check(engine.cursor.Offset(-(engine.CouplingSpanMm + coach.CouplingSpanMm) / 2, out coach.cursor), "coach follows engine");
+            run.locomotives.Add(engine); run.wagons.Add(coach);
+            Check(CouplingSystem.TryCouple(run, engine, 0, coach, 1), "bogie consist couples");
+            var control = new ControllerModel { feeder = run.layout.tracks[0], direction = TravelDirection.Right, throttle = .8 };
+            run.controllers.Add(control);
+            var dc = new AnalogueDcSystem(); var system = new CouplingSystem();
+            dc.Solve(run.layout, run.controllers, run.locomotives);
+            for (int i = 0; i < 800; i++) system.Tick(run, .01);
+            Check(engine.cursor.track != run.layout.tracks[0] && engine.speedMmPerSecond > 0 &&
+                engine.CanOccupy(engine.cursor) && coach.CanOccupy(coach.cursor) && run.couplings.Count == 1,
+                "powered bogie consist traverses the curve joins");
+            control.direction = TravelDirection.Left;
+            dc.Solve(run.layout, run.controllers, run.locomotives);
+            for (int i = 0; i < 800; i++) system.Tick(run, .01);
+            Check(engine.speedMmPerSecond < 0 && engine.CanOccupy(engine.cursor) && coach.CanOccupy(coach.cursor) &&
+                run.couplings.Count == 1, "powered bogie consist runs in reverse");
+        }
+
         [MenuItem("Railway/Verify core systems")]
         public static void RunMenu()=>Debug.Log(RunAll());
         public static string RunAll()
         {
             assertions=0;
+            VerifyRollingStockCatalogue();
             Check(new[]{"s168","s335","r1-22","r1-45","r2-22","r2-45","r3-22","r3-45"}.All(id=>RailwayCatalogue.Track(id)!=null),"catalogue retains the original eight plain pieces");
             Near(RailwayCatalogue.Track("s168").LengthMm,168,0,"standard straight");
             Near(RailwayCatalogue.Track("s335").LengthMm,335,0,"double straight uses authored 335, not 336");
@@ -80,11 +166,11 @@ namespace ModelRailway.Editor
             var worldPoint=elevatedTrack.WorldPoint3(84);Bits(worldPoint.yMm,elevatedTrack.elevationMm,"flat 3D path carries authored track elevation");
             Near(elevatedTrack.WorldTangent3(84).Length,1,1e-14,"world-space track tangent stays unit length");
             string elevatedJson=LayoutPersistence.Serialize(elevatedSession);
-            Check(elevatedJson.Contains("\"version\":11")&&elevatedJson.Contains("\"yMm\":"+elevatedTrack.elevationMm.ToString("R",CultureInfo.InvariantCulture)),"version 11 stores track elevation as a round-trip double");
+            Check(elevatedJson.Contains("\"version\":12")&&elevatedJson.Contains("\"yMm\":"+elevatedTrack.elevationMm.ToString("R",CultureInfo.InvariantCulture)),"version 12 stores track elevation as a round-trip double");
             var elevatedCopy=LayoutPersistence.Deserialize(elevatedJson);Bits(elevatedCopy.layout.tracks[0].elevationMm,elevatedTrack.elevationMm,"track elevation round trips bit-exactly");
-            var legacyV9=LayoutPersistence.Deserialize(elevatedJson.Replace("\"version\":11","\"version\":9")).layout.tracks[0];
+            var legacyV9=LayoutPersistence.Deserialize(elevatedJson.Replace("\"version\":12","\"version\":9")).layout.tracks[0];
             Check(legacyV9.GradeProfile==null&&legacyV9.elevationMm==elevatedTrack.elevationMm,"version 9 remains level at its saved height");
-            string legacyV8=elevatedJson.Replace("\"version\":11","\"version\":8").Replace(",\"yMm\":"+elevatedTrack.elevationMm.ToString("R",CultureInfo.InvariantCulture),"");
+            string legacyV8=elevatedJson.Replace("\"version\":12","\"version\":8").Replace(",\"yMm\":"+elevatedTrack.elevationMm.ToString("R",CultureInfo.InvariantCulture),"");
             Near(LayoutPersistence.Deserialize(legacyV8).layout.tracks[0].elevationMm,0,0,"version 8 track migrates to zero elevation");
             var levels=new LayoutModel();var lower=new TrackModel(RailwayCatalogue.Track("s168"),new MmPoint(0,0));var upper=new TrackModel(RailwayCatalogue.Track("s168"),new MmPoint(0,168)){elevationMm=1};levels.tracks.Add(lower);levels.tracks.Add(upper);
             Check(levels.ConnectTouching(upper)==0&&!upper.links.Any(x=>x.HasValue),"flat track at another elevation does not join without a vertical path");
@@ -137,7 +223,7 @@ namespace ModelRailway.Editor
             Check(loco.CanOccupy(new TrackCursor(rail,84,1),loco.axles)&&loco.axles.Count==2,"two-wheel bogies supported");
             loco.bogies.Clear();loco.bogies.Add(new BogieDefinition(4,-25,12));loco.bogies.Add(new BogieDefinition(4,25,12));
             Check(loco.CanOccupy(new TrackCursor(rail,84,1),loco.axles)&&loco.axles.Count==4,"four-wheel bogies supported");
-            bool invalid=false;try{new BogieDefinition(6,0);}catch(ArgumentOutOfRangeException){invalid=true;}Check(invalid,"unsupported bogies rejected");
+            bool invalid=false;try{new BogieDefinition(8,0,16,true);}catch(ArgumentOutOfRangeException){invalid=true;}Check(invalid,"four-axle pivoting bogies rejected");
             // Curve-following axles, joins, continuous direction and loop motion.
             loop=Circle();loco=new LocomotiveModel{placed=true,cursor=new TrackCursor(loop.tracks[0],20,1)};
             source=new ControllerModel{feeder=loop.tracks[0],throttle=0.75,direction=TravelDirection.Right};
