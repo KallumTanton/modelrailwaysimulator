@@ -31,6 +31,22 @@ namespace ModelRailway.Editor
             Near(RailwayCatalogue.Track("s168").LengthMm,168,0,"standard straight");
             Near(RailwayCatalogue.Track("s335").LengthMm,335,0,"double straight uses authored 335, not 336");
             Near(RailwayCatalogue.OO.gaugeMm,16.5,0,"OO gauge");
+            ITrackPath3D path=RailwayCatalogue.Track("r2-45");
+            Check(path.RouteCount==1,"plain curve exposes one analytic 3D route");
+            var localPathPoint=path.PointAt(path.RouteLength(0)/2,0);var localPathTangent=path.TangentAt(path.RouteLength(0)/2,0);
+            Near(localPathPoint.yMm,0,0,"legacy planar geometry lifts into the zero-elevation plane");
+            Near(localPathTangent.Length,1,1e-14,"3D path tangent is a unit vector");Near(localPathTangent.y,0,0,"flat track has zero grade");
+            var elevatedTrack=new TrackModel(RailwayCatalogue.Track("s168"),new MmPoint(123.4567890123,-456.7890123456),0.1234567890123){elevationMm=123.45678901234567};
+            var elevatedSession=new LayoutSession();elevatedSession.layout.tracks.Add(elevatedTrack);
+            var worldPoint=elevatedTrack.WorldPoint3(84);Bits(worldPoint.yMm,elevatedTrack.elevationMm,"flat 3D path carries authored track elevation");
+            Near(elevatedTrack.WorldTangent3(84).Length,1,1e-14,"world-space track tangent stays unit length");
+            string elevatedJson=LayoutPersistence.Serialize(elevatedSession);
+            Check(elevatedJson.Contains("\"version\":9")&&elevatedJson.Contains("\"yMm\":"+elevatedTrack.elevationMm.ToString("R",CultureInfo.InvariantCulture)),"version 9 stores track elevation as a round-trip double");
+            var elevatedCopy=LayoutPersistence.Deserialize(elevatedJson);Bits(elevatedCopy.layout.tracks[0].elevationMm,elevatedTrack.elevationMm,"track elevation round trips bit-exactly");
+            string legacyV8=elevatedJson.Replace("\"version\":9","\"version\":8").Replace(",\"yMm\":"+elevatedTrack.elevationMm.ToString("R",CultureInfo.InvariantCulture),"");
+            Near(LayoutPersistence.Deserialize(legacyV8).layout.tracks[0].elevationMm,0,0,"version 8 track migrates to zero elevation");
+            var levels=new LayoutModel();var lower=new TrackModel(RailwayCatalogue.Track("s168"),new MmPoint(0,0));var upper=new TrackModel(RailwayCatalogue.Track("s168"),new MmPoint(0,168)){elevationMm=1};levels.tracks.Add(lower);levels.tracks.Add(upper);
+            Check(levels.ConnectTouching(upper)==0&&!upper.links.Any(x=>x.HasValue),"flat track at another elevation does not join without a vertical path");
             foreach(string id in new[]{"r1-45","r2-45","r3-45","r1-22","r2-22","r3-22"})
             {
                 var circle=Circle(id);
@@ -117,7 +133,7 @@ namespace ModelRailway.Editor
             invalid=false;try{LayoutPersistence.Deserialize(json.Replace("\"units\":\"mm\"","\"units\":\"metres\""));}catch(System.IO.InvalidDataException){invalid=true;}Check(invalid,"wrong units rejected");
             var otherScale=new TrackDefinition("test","test",168,scaleId:"unsupported");
             Check(!LayoutModel.Compatible(a,new TrackModel(otherScale,new MmPoint(0,0))),"different gauges/scales cannot snap");
-            var report=$"PASS: {assertions} assertions. Authored geometry, 6 closed circles, two-end snap, reversed traversal, DC conflicts, open ends, 2/4-wheel bogies, spline following, bit-exact double JSON and full-precision CSV.";
+            var report=$"PASS: {assertions} assertions. 3D analytic path API, elevations and v1-v8 migration; authored geometry, 6 closed circles, two-end snap, reversed traversal, DC conflicts, open ends, 2/4-wheel bogies, spline following, bit-exact double JSON and full-precision CSV.";
             Debug.Log(report);return report;
         }
     }

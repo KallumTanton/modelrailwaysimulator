@@ -68,7 +68,8 @@ namespace ModelRailway
             var local = Selected.EndOutward(EntryPort); var desired = target.Value.Outward * -1;
             Candidate.yawRadians = Math.Atan2(desired.x, desired.z) - Math.Atan2(local.x, local.z);
             Candidate.origin = target.Value.Position - Selected.EndPoint(EntryPort).Rotate(Candidate.yawRadians);
-            string state = LayoutPersistence.Serialize(session), pose = Candidate.origin.ToString() + ":" + Candidate.yawRadians.ToString("R", CultureInfo.InvariantCulture);
+            Candidate.elevationMm=target.Value.Position3D.yMm;
+            string state = LayoutPersistence.Serialize(session), pose = Candidate.origin.ToString() + ":" + Candidate.elevationMm.ToString("R",CultureInfo.InvariantCulture)+":" + Candidate.yawRadians.ToString("R", CultureInfo.InvariantCulture);
             if (Assessment == null || state != cachedState || pose != cachedPose)
             { Assessment = PlacementValidation.Evaluate(session, Candidate, Endpoint, EntryPort); cachedState = state; cachedPose = pose; }
             return Assessment;

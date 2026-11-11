@@ -82,7 +82,7 @@ namespace ModelRailway
         public void Rebind(TrackModel model){Model=model;RefreshPose();}
         public void RefreshPose()
         {
-            transform.position=Model.origin.Render(0);transform.rotation=Quaternion.Euler(0,(float)(Model.yawRadians*180/Math.PI),0);
+            transform.position=Model.Origin3D.Render();transform.rotation=Quaternion.Euler(0,(float)(Model.yawRadians*180/Math.PI),0);
             bool changed=renderedAdjustments==null;
             for(int i=0;!changed&&i<Model.links.Length;i++)changed=renderedAdjustments[i]!=Model.jointAdjustmentsMm[i];
             if(changed)RefreshFitting();

@@ -31,7 +31,7 @@ New `primitive-v2` models use the following authored model dimensions, in millim
 
 The platform arrangement follows the requested straight-section/end-slope modular pattern familiar from Hornby platforms; these dimensions are deliberately generic prototypes, not exact product counterparts. Curved platforms remain out of scope. Shed geometry is a blockout, not an operational interior.
 
-Version 8 saves embed dimensions, primitive kind, geometry ID and every socket's authored geometry/compatibility. Loading uses this snapshot, never current catalogue dimensions. Version 7 scenery migrates using the frozen `primitive-v1` definitions, including its oversized figures, 45 mm platforms and two-ended ramps. Resaving preserves that geometry in version 8. See [the schema](layout-schema.md).
+Version 8 introduced embedded dimensions, primitive kind, geometry ID and every socket's authored geometry/compatibility. Loading uses this snapshot, never current catalogue dimensions. Version 7 scenery migrates using the frozen `primitive-v1` definitions, including its oversized figures, 45 mm platforms and two-ended ramps. Version 9 retains those snapshots while adding track elevation. See [the schema](layout-schema.md).
 
 ## Limits
 

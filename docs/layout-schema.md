@@ -1,8 +1,14 @@
 # Layout schema and construction reports
 
-The writer emits **version 8**. Versions 1–7 remain readable. Root `units` is `mm`, `room` is `garage`; width/depth are finite and within the garage limits. Board thickness remains 12 mm and leg height 1000 mm. Every authoritative numeric geometry value is a double written with invariant-culture round-trip (`R`) formatting. Rotations are radians unless a field explicitly says degrees. No rendered transform is serialized.
+The writer emits **version 9**. Versions 1–8 remain readable. Root `units` is `mm`, `room` is `garage`; width/depth are finite and within the garage limits. Board thickness remains 12 mm and leg height 1000 mm. Every authoritative numeric geometry value is a double written with invariant-culture round-trip (`R`) formatting. Rotations are radians unless a field explicitly says degrees. No rendered transform is serialized.
 
 Track, electrical, stock, coupling and fitting schemas retain their previous fields and validation. Versions 1–4 receive zero fitting adjustments and default fitting settings. Version 5 adds fitting profiles and reciprocal adjustments; version 6 adds planning; version 7 adds scenery. Loading never refits track. Existing legacy turnout geometry remains loadable.
+
+## 3D track paths (version 9)
+
+Each track pose stores `xMm`, `yMm`, and `zMm`; Y is elevation. The core path API returns double-precision 3D positions and unit tangents in local track coordinates, then applies the track's planar origin, yaw, and elevation. Current catalogue geometry remains flat at local Y=0, so `yMm` is a rigid height for the whole piece and does not yet describe grades. Versions 1–8 load with `yMm = 0`.
+
+Connected endpoints must coincide in 3D position and have opposing 3D directions. Physical track fitting can adjust only longitudinal joint clearance; it cannot bridge a height difference. Track construction CSV now includes 3D track origins and endpoint coordinates. Grade profiles, vertical transitions, and 3D clearance analysis are future work.
 
 ## Scenery (version 8)
 

@@ -76,13 +76,15 @@ namespace ModelRailway
         }
         static TrackFittingResult Failure(string reason) => new TrackFittingResult { message = "Track not connected: " + reason };
         static string Key(TrackEnd end) => end.track.id + ":" + end.end;
-        static bool AngularMatch(TrackEnd a, TrackEnd b) => (a.Outward + b.Outward).Length <= 1e-8;
+        static bool AngularMatch(TrackEnd a, TrackEnd b) => (a.Outward3D + b.Outward3D).Length <= 1e-8;
 
         // Transactional: construct and verify a proposal before changing a pose, link or adjustment.
         public static TrackFittingResult TryConnect(LayoutModel layout, TrackEnd a, TrackEnd b)
         {
             if (a.track == b.track || a.track.links[a.end].HasValue || b.track.links[b.end].HasValue)
                 return Failure("endpoint is already connected.");
+            if (Math.Abs(a.Position3D.yMm-b.Position3D.yMm)>GeometryToleranceMm)
+                return Failure("endpoint elevations differ; longitudinal fitting cannot change height.");
             if (!AngularMatch(a, b)) return Failure("endpoint directions differ; longitudinal fitting cannot rotate track.");
             var component = layout.Component(a.track); component.UnionWith(layout.Component(b.track));
             var nodes = component.OrderBy(t => t.id, StringComparer.Ordinal).ToList();
@@ -166,7 +168,7 @@ namespace ModelRailway
                     return Failure("no precise closure was found.");
             foreach (var t in nodes)
             {
-                var probe = new TrackModel(t.spec, poses[t], t.yawRadians);
+                var probe = new TrackModel(t.spec, poses[t], t.yawRadians) { elevationMm=t.elevationMm };
                 foreach (var j in joints) { if (j.a.track == t) probe.jointAdjustmentsMm[j.a.end] = values[j.index]; if (j.b.track == t) probe.jointAdjustmentsMm[j.b.end] = values[j.index]; }
                 if (!layout.Fits(probe)) return Failure("fitting would move track outside the board.");
             }
@@ -227,7 +229,7 @@ namespace ModelRailway
                         var other = link.Value;
                         var back = other.track.links[other.end];
                         if (!back.HasValue || back.Value.track != t || back.Value.end != e) { error = "Non-reciprocal fitting topology."; return false; }
-                        if (gap != other.track.jointAdjustmentsMm[other.end] || (gap > 0 && (!AngularMatch(t.End(e), other) || (t.End(e).Position - other.Position).Length > GeometryToleranceMm)))
+                        if (gap != other.track.jointAdjustmentsMm[other.end] || !AngularMatch(t.End(e), other) || (t.End(e).Position3D - other.Position3D).Length > GeometryToleranceMm)
                         { error = "Fitted joint is not reciprocal or geometrically closed."; return false; }
                         total += gap / 2;
                     }

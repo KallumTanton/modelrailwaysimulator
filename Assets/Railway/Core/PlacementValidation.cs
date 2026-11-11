@@ -43,14 +43,14 @@ namespace ModelRailway
         public static PlacementAssessment Evaluate(LayoutSession session, TrackModel candidate, EndpointReference? anchor = null, int entryPort = 0, bool disconnected = false)
         {
             var result = new PlacementAssessment { kind = PlacementKind.Disconnected, preview = candidate };
-            if (candidate == null || !double.IsFinite(candidate.origin.x) || !double.IsFinite(candidate.origin.z) || !double.IsFinite(candidate.yawRadians))
+            if (candidate == null || !double.IsFinite(candidate.origin.x) || !double.IsFinite(candidate.origin.z) || !double.IsFinite(candidate.elevationMm) || !double.IsFinite(candidate.yawRadians))
                 return Reject(result, "Invalid track pose.");
             if (!session.layout.Fits(candidate)) return Reject(result, "Track would extend beyond the board.");
             if (session.layout.tracks.Any(t => t.id == candidate.id)) return Reject(result, "This track is already placed.");
             LayoutSession trial;
             try { trial = LayoutPersistence.Deserialize(LayoutPersistence.Serialize(session)); }
             catch (InvalidDataException e) { return Reject(result, "Existing layout needs attention: " + e.Message); }
-            var placed = new TrackModel(candidate.spec, candidate.origin, candidate.yawRadians) { id = candidate.id, selectedRoute = candidate.selectedRoute, fittingOverride = candidate.fittingOverride?.Copy() };
+            var placed = new TrackModel(candidate.spec, candidate.origin, candidate.yawRadians) { id = candidate.id, elevationMm=candidate.elevationMm, selectedRoute = candidate.selectedRoute, fittingOverride = candidate.fittingOverride?.Copy() };
             trial.layout.tracks.Add(placed); result.preview = placed;
             if (!disconnected)
             {
@@ -68,8 +68,8 @@ namespace ModelRailway
                     var source = placed.End(e);
                     var targets = trial.layout.tracks.Where(t => t != placed)
                         .SelectMany(t => Enumerable.Range(0, t.links.Length).Where(p => !t.links[p].HasValue).Select(t.End))
-                        .Where(t => (source.Position - t.Position).Length <= IntentCaptureMm && MmPoint.Dot(source.Outward, t.Outward) < -0.98)
-                        .OrderBy(t => (source.Position - t.Position).Length).ThenBy(t => t.track.id, StringComparer.Ordinal).ThenBy(t => t.end).ToList();
+                        .Where(t => (source.Position3D - t.Position3D).Length <= IntentCaptureMm && TrackVector3.Dot(source.Outward3D,t.Outward3D) < -0.98)
+                        .OrderBy(t => (source.Position3D - t.Position3D).Length).ThenBy(t => t.track.id, StringComparer.Ordinal).ThenBy(t => t.end).ToList();
                     if (targets.Count == 0) continue;
                     var target = targets[0]; double gap = (source.Position - target.Position).Length;
                     if (pass == 0 && gap > TrackFitting.GeometryToleranceMm) continue;
@@ -87,7 +87,8 @@ namespace ModelRailway
             var connection = new PlacementConnection { sourcePort = source.end, target = new EndpointReference(target.track.id, target.end), kind = PlacementKind.Rejected };
             result.connections.Add(connection);
             if (!LayoutModel.Compatible(source.track, target.track)) { Reject(result, "Incompatible track system or gauge at the intended joint."); return false; }
-            if ((source.Outward + target.Outward).Length > 1e-8) { Reject(result, "Endpoint angles do not match. Rotate/reverse the part, or use disconnected placement [G]."); return false; }
+            if (Math.Abs(source.Position3D.yMm-target.Position3D.yMm)>TrackFitting.GeometryToleranceMm) { Reject(result, "Endpoint elevations differ; track fitting cannot change height."); return false; }
+            if ((source.Outward3D + target.Outward3D).Length > 1e-8) { Reject(result, "Endpoint angles do not match. Rotate/reverse the part, or use disconnected placement [G]."); return false; }
             double gap = (source.Position - target.Position).Length;
             if (gap <= TrackFitting.GeometryToleranceMm)
             {
@@ -112,7 +113,7 @@ namespace ModelRailway
             var map = session.layout.tracks.ToDictionary(t => t.id);
             foreach (var copy in trial.layout.tracks)
             {
-                var t = map[copy.id]; t.origin = copy.origin; t.yawRadians = copy.yawRadians;
+                var t = map[copy.id]; t.origin = copy.origin; t.elevationMm=copy.elevationMm; t.yawRadians = copy.yawRadians;
                 Array.Copy(copy.jointAdjustmentsMm, t.jointAdjustmentsMm, t.links.Length);
                 for (int e = 0; e < t.links.Length; e++) t.links[e] = copy.links[e].HasValue ? map[copy.links[e].Value.track.id].End(copy.links[e].Value.end) : (TrackEnd?)null;
             }

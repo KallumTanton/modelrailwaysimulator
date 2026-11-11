@@ -63,7 +63,7 @@ namespace ModelRailway.Editor
             var person=ScenicSnapService.Propose(new ScenicModel("person-standing"),s);Check(person.Allowed&&person.candidate.baseMm==14,"Intentional platform support");
             Check(person.candidate.Definition.heightMm==23,"Model-scale figure height");
             json=LayoutPersistence.Serialize(s);Check(LayoutPersistence.Serialize(LayoutPersistence.Deserialize(json))==json,"Authored sockets and geometry round trip");
-            var legacy=LayoutPersistence.Deserialize(json.Replace("\"version\":8","\"version\":7"));Check(legacy.scenics[0].Definition.heightMm==45,"Legacy dimensions preserved");
+            var legacy=LayoutPersistence.Deserialize(json.Replace("\"version\":9","\"version\":7"));Check(legacy.scenics[0].Definition.heightMm==45,"Legacy dimensions preserved");
             Check(LayoutPersistence.Deserialize(LayoutPersistence.Serialize(legacy)).scenics[0].Definition.heightMm==45,"Legacy dimensions survive upgrade");
             return "PASS: "+checks+" scenic assertions: scenic footprint, platform overlap, occupied sockets, intentional overlap, anchor detach and persistence regressions";
         }

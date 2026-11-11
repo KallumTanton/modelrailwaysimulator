@@ -44,17 +44,17 @@ Detaching or deleting a joint clears its adjustment on both ends, while preservi
 
 ## Persistence and exports
 
-Layout JSON is now **version 5**. It saves all profile assignments, per-instance overrides, generic system/catalogue identities and each port's `jointAdjustmentsMm`. Dimensions, poses, profiles and adjustments use invariant `R` double formatting and the existing .NET JSON reader. Loading validates eligibility, limits, reciprocal values, effective endpoint closure and the total circuit budget. It restores the recorded solution and does not rerun the solver.
+Layout version 5 introduced persisted profile assignments, per-instance overrides, generic system/catalogue identities and each port's `jointAdjustmentsMm`. The current version 9 schema retains them and also stores track elevation. Dimensions, poses, profiles and adjustments use invariant `R` double formatting and the existing .NET JSON reader. Loading validates eligibility, limits, reciprocal values, effective 3D endpoint closure and the total circuit budget. It restores the recorded solution and does not rerun the solver.
 
-Versions 1–4 still load with zero adjustments and the prototype default profile. Their original dimensions, origins, links and legacy turnout geometry remain intact. Re-saving uses version 5. Existing version 4 geometry/frog metadata remains required and unchanged within version 5.
+Versions 1–4 still load with zero adjustments and the prototype default profile; versions 1–8 load track elevation as zero. Their original dimensions, origins, links and legacy turnout geometry remain intact. Re-saving uses version 9. Existing version 4 geometry/frog metadata remains required and unchanged.
 
-Construction CSV preserves the original authored length/radius/angle columns and adds per-port adjustments, fitted route lengths, profile identity, per-joint limit and circuit limit. Values are exported in millimetres without display rounding. A joint appears at both connected ports, so consumers must count it only once when summing a circuit.
+Construction CSV preserves the original authored length/radius/angle columns and adds 3D track poses/endpoints, per-port adjustments, fitted route lengths, profile identity, per-joint limit and circuit limit. Values are exported in millimetres without display rounding. A joint appears at both connected ports, so consumers must count it only once when summing a circuit.
 
 ## Verification
 
 Run `ModelRailway.Editor.TrackFittingVerification.RunAll()` or **Railway > Verify physical track fitting**, together with the existing core, editing/coupling, turnout, template and conduction suites.
 
-The fitting suite covers the 1,006/1,005 mm example; exact four-joint capacity; joint and circuit budget rejection; unchanged authored geometry; physical continuity in both directions; full laps and coupled running; reversed joins; multi-loop budgets; repeated reconnection; occupied layouts; atomic failure; component/system/catalogue precedence; different physical gauges and scale ratios; malformed save rejection; versions 1–4; bit-exact version 5, undo/redo and detached-layout round trips; and exact circles remaining unchanged.
+The fitting suite covers the 1,006/1,005 mm example; exact four-joint capacity; joint and circuit budget rejection; unchanged authored geometry; physical continuity in both directions; full laps and coupled running; reversed joins; multi-loop budgets; repeated reconnection; occupied layouts; atomic failure; component/system/catalogue precedence; different physical gauges and scale ratios; malformed save rejection; versions 1–8; bit-exact version 9, undo/redo and detached-layout round trips; and exact circles remaining unchanged.
 
 ### Verified in Unity — 8 November 2026
 

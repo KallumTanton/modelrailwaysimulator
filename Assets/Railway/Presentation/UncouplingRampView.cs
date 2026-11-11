@@ -21,7 +21,7 @@ namespace ModelRailway
         public void Present(bool highlight)
         {
             if(Model.cursor.track==null)return;
-            transform.position=Model.cursor.Position.Render(RailVisual.RailTop-0.001);transform.rotation=Quaternion.LookRotation(Model.cursor.Tangent.Render(0));
+            transform.position=Model.cursor.Position3D.Render(RailVisual.RailTop-0.001);transform.rotation=Quaternion.LookRotation(Model.cursor.Tangent3D.Render());
             plate.localPosition=new Vector3(0,Model.raised?0.005f:0.0005f,0);RailVisual.Tint(plate.gameObject,Palette.Accent);
             indicator.sharedMaterial=RailVisual.Material(Model.raised?Palette.Green:Palette.Off);selected.SetActive(highlight);
         }

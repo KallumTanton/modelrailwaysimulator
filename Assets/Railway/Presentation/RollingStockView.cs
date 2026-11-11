@@ -57,11 +57,11 @@ namespace ModelRailway
         {
             if(!Model.placed||Model.dragging)return;
             if(tinted){foreach(var p in originals)p.Key.sharedMaterial=p.Value;tinted=false;}
-            Model.CanOccupy(Model.cursor,Model.axles);body.position=Model.cursor.Position.Render(RailVisual.RailTop);body.rotation=Quaternion.LookRotation(Model.cursor.Tangent.Render(0));highlight.SetActive(selected);
+            Model.CanOccupy(Model.cursor,Model.axles);body.position=Model.cursor.Position3D.Render(RailVisual.RailTop);body.rotation=Quaternion.LookRotation(Model.cursor.Tangent3D.Render());highlight.SetActive(selected);
             roll+=Model.speedMmPerSecond*dt/6.5*180/Math.PI;
             for(int i=0;i<axles.Count&&i<Model.axles.Count;i++)
             {
-                axles[i].gameObject.SetActive(true);axles[i].position=Model.axles[i].Position.Render(RailVisual.RailTop+0.0065);axles[i].rotation=Quaternion.LookRotation(Model.axles[i].Tangent.Render(0));
+                axles[i].gameObject.SetActive(true);axles[i].position=Model.axles[i].Position3D.Render(RailVisual.RailTop+0.0065);axles[i].rotation=Quaternion.LookRotation(Model.axles[i].Tangent3D.Render());
             }
             foreach(var w in wheels)w.localRotation=Quaternion.Euler((float)roll,0,90);
             for(int e=0;e<2;e++)
@@ -69,14 +69,14 @@ namespace ModelRailway
                 couplers[e].gameObject.SetActive(true);int sign=CouplingSystem.Sign(e);
                 if(Model.Coupler(e,out var at))
                 {
-                    couplers[e].position=at.Position.Render(RailVisual.RailTop+0.014);couplers[e].rotation=Quaternion.LookRotation((at.Tangent*sign).Render(0));
+                    couplers[e].position=at.Position3D.Render(RailVisual.RailTop+0.014);couplers[e].rotation=Quaternion.LookRotation((at.Tangent3D*sign).Render());
                     var link=session?.couplings.FirstOrDefault(c=>c.a==Model&&c.endA==e||c.b==Model&&c.endB==e);
                     bool lifted=session!=null&&session.ramps.Any(r=>r.Covers(at))&&(link==null||!link.tension);hooks[e].localRotation=Quaternion.Euler(lifted?-35:0,0,0);
                 }
                 else
                 {
-                    couplers[e].position=(Model.cursor.Position+Model.cursor.Tangent*(sign*Model.CouplingSpanMm/2)).Render(RailVisual.RailTop+0.014);
-                    couplers[e].rotation=Quaternion.LookRotation((Model.cursor.Tangent*sign).Render(0));
+                    couplers[e].position=(Model.cursor.Position3D+Model.cursor.Tangent3D*(sign*Model.CouplingSpanMm/2)).Render(RailVisual.RailTop+0.014);
+                    couplers[e].rotation=Quaternion.LookRotation((Model.cursor.Tangent3D*sign).Render());
                 }
             }
         }

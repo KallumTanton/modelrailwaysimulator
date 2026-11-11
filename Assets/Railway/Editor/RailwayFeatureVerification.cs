@@ -101,7 +101,7 @@ namespace ModelRailway.Editor
             var snapshotHistory=new LayoutHistory();string before=json;copy.ramps[0].raised=true;string after=LayoutPersistence.Serialize(copy);snapshotHistory.Record("ramp",before,after);
             Check(LayoutPersistence.Serialize(LayoutPersistence.Deserialize(snapshotHistory.Undo()))==before,"undo snapshot exactly restores layout");
             Check(LayoutPersistence.Serialize(LayoutPersistence.Deserialize(snapshotHistory.Redo()))==after,"redo snapshot exactly restores layout");
-            var legacy=LayoutPersistence.Serialize(Straight()).Replace("\"version\":8","\"version\":1").Replace(",\"wagons\":[],\"ramps\":[],\"scenics\":[],\"couplings\":[]","");
+            var legacy=LayoutPersistence.Serialize(Straight()).Replace("\"version\":9","\"version\":1").Replace(",\"wagons\":[],\"ramps\":[],\"scenics\":[],\"couplings\":[]","");
             Check(LayoutPersistence.Deserialize(legacy).layout.tracks.Count==3,"version-one layouts still load");
             string result="PASS: "+assertions+" editing/coupling assertions: rigid double movement, detachment, bounded undo/redo, wagons, reversed coupling, consist constraints, working ramps, compression and persistence.";Debug.Log(result);return result;
         }

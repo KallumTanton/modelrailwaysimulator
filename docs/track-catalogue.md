@@ -56,4 +56,4 @@ Add documentation rows or a separate manufacturer table for future PECO or other
 
 ## Physical fitting update — 8 November 2026
 
-Nominal authored dimensions above remain unchanged. Explicit longitudinal joint fitting now accommodates feasible small loop mismatches without stretching track geometry. Configurable defaults are 0.25 mm per eligible joint and 2 mm total per connected circuit. JSON version 5 preserves the joint allowances and fitting profiles while retaining all earlier geometry metadata. See [physical track fitting](track-fitting.md) for bounds, profile assignment, analytic traversal, persistence and verification.
+Nominal authored dimensions above remain unchanged. Explicit longitudinal joint fitting accommodates feasible small loop mismatches without stretching track geometry. Configurable defaults are 0.25 mm per eligible joint and 2 mm total per connected circuit. Version 5 introduced joint allowances and fitting profiles; version 9 preserves them and adds double-precision track elevation. See [physical track fitting](track-fitting.md) for bounds, profile assignment, analytic traversal, persistence and verification.

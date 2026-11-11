@@ -47,15 +47,15 @@ namespace ModelRailway
     public sealed class TrackMovement
     {
         public readonly HashSet<TrackModel> tracks = new HashSet<TrackModel>();
-        readonly Dictionary<TrackModel, (MmPoint origin, double yaw)> original = new Dictionary<TrackModel, (MmPoint, double)>();
+        readonly Dictionary<TrackModel, (MmPoint origin, double elevation, double yaw)> original = new Dictionary<TrackModel, (MmPoint, double, double)>();
         public readonly TrackModel anchor;
         public TrackMovement(LayoutModel layout, IEnumerable<TrackModel> selection, TrackModel anchor)
         {
             this.anchor = anchor;
             foreach(var t in selection) tracks.UnionWith(layout.Component(t));
-            foreach(var t in tracks) original[t] = (t.origin, t.yawRadians);
+            foreach(var t in tracks) original[t] = (t.origin, t.elevationMm, t.yawRadians);
         }
-        public void Restore() { foreach(var p in original) { p.Key.origin = p.Value.origin; p.Key.yawRadians = p.Value.yaw; } }
+        public void Restore() { foreach(var p in original) { p.Key.origin = p.Value.origin; p.Key.elevationMm=p.Value.elevation; p.Key.yawRadians = p.Value.yaw; } }
         public void Apply(MmPoint anchorPosition, double deltaRadians)
         {
             var pivot = original[anchor].origin;
@@ -75,14 +75,15 @@ namespace ModelRailway
                 for(int i=0;i<a.links.Length;i++) for(int j=0;j<b.links.Length;j++)
                 {
                     if(a.links[i].HasValue || b.links[j].HasValue) continue;
-                    double distance = (a.End(i).Position-b.End(j).Position).Length;
+                    double distance = (a.End(i).Position3D-b.End(j).Position3D).Length;
                     if(distance < best) { best = distance; source = a.End(i); target = b.End(j); }
                 }
             }
             if(!source.HasValue) return false;
             var src = source.Value; var dst = target.Value; var pivot = src.Position;
             double rotation = Math.Atan2(-dst.Outward.x,-dst.Outward.z) - Math.Atan2(src.Outward.x,src.Outward.z);
-            foreach(var t in tracks) { t.origin = dst.Position + (t.origin-pivot).Rotate(rotation); t.yawRadians += rotation; }
+            double elevationDelta=dst.Position3D.yMm-src.Position3D.yMm;
+            foreach(var t in tracks) { t.origin = dst.Position + (t.origin-pivot).Rotate(rotation); t.elevationMm+=elevationDelta; t.yawRadians += rotation; }
             return true;
         }
         public int Connect(LayoutModel layout)

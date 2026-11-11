@@ -22,6 +22,41 @@ namespace ModelRailway
         public override string ToString() => x.ToString("R", CultureInfo.InvariantCulture) + ", " + z.ToString("R", CultureInfo.InvariantCulture) + " mm";
     }
 
+    // Authoritative path positions use millimetres in a right-handed layout frame: x across,
+    // y elevation, z along the board. Existing planar geometry is lifted into y=0.
+    [Serializable]
+    public readonly struct TrackPoint3
+    {
+        public readonly double xMm, yMm, zMm;
+        public TrackPoint3(double xMm, double yMm, double zMm) { this.xMm=xMm; this.yMm=yMm; this.zMm=zMm; }
+        public MmPoint Ground => new MmPoint(xMm,zMm);
+        public double Distance => Math.Sqrt(xMm*xMm+yMm*yMm+zMm*zMm);
+        public TrackPoint3 RotateYaw(double radians)
+        { var ground=Ground.Rotate(radians); return new TrackPoint3(ground.x,yMm,ground.z); }
+        public Vector3 Render(double verticalOffsetMetres=0) => new Vector3((float)(xMm/1000),(float)(yMm/1000+verticalOffsetMetres),(float)(zMm/1000));
+        public static TrackPoint3 operator +(TrackPoint3 a, TrackVector3 b)=>new TrackPoint3(a.xMm+b.x,a.yMm+b.y,a.zMm+b.z);
+        public static TrackPoint3 operator -(TrackPoint3 a, TrackVector3 b)=>new TrackPoint3(a.xMm-b.x,a.yMm-b.y,a.zMm-b.z);
+        public static TrackVector3 operator -(TrackPoint3 a, TrackPoint3 b)=>new TrackVector3(a.xMm-b.xMm,a.yMm-b.yMm,a.zMm-b.zMm);
+        public override string ToString()=>xMm.ToString("R",CultureInfo.InvariantCulture)+", "+yMm.ToString("R",CultureInfo.InvariantCulture)+", "+zMm.ToString("R",CultureInfo.InvariantCulture)+" mm";
+    }
+
+    [Serializable]
+    public readonly struct TrackVector3
+    {
+        public readonly double x, y, z;
+        public TrackVector3(double x, double y, double z) { this.x=x; this.y=y; this.z=z; }
+        public double Length=>Math.Sqrt(x*x+y*y+z*z);
+        public TrackVector3 Normalized { get { double n=Length; return n>0?this*(1/n):default; } }
+        public TrackVector3 RotateYaw(double radians)
+        { var ground=new MmPoint(x,z).Rotate(radians); return new TrackVector3(ground.x,y,ground.z); }
+        public Vector3 Render() { var n=Normalized; return new Vector3((float)n.x,(float)n.y,(float)n.z); }
+        public static TrackVector3 operator +(TrackVector3 a,TrackVector3 b)=>new TrackVector3(a.x+b.x,a.y+b.y,a.z+b.z);
+        public static TrackVector3 operator -(TrackVector3 a,TrackVector3 b)=>new TrackVector3(a.x-b.x,a.y-b.y,a.z-b.z);
+        public static TrackVector3 operator *(TrackVector3 a,double scale)=>new TrackVector3(a.x*scale,a.y*scale,a.z*scale);
+        public static TrackVector3 operator /(TrackVector3 a,double scale)=>new TrackVector3(a.x/scale,a.y/scale,a.z/scale);
+        public static double Dot(TrackVector3 a,TrackVector3 b)=>a.x*b.x+a.y*b.y+a.z*b.z;
+    }
+
     [Serializable]
     public sealed class ScaleDefinition
     {
@@ -31,15 +66,16 @@ namespace ModelRailway
         { this.id = id; displayName = name; this.ratio = ratio; this.gaugeMm = gaugeMm; }
     }
 
-    public interface ITrackGeometry
+    public interface ITrackPath3D
     {
-        double LengthMm { get; }
-        MmPoint Point(double distanceMm);
-        MmPoint Tangent(double distanceMm);
+        int RouteCount { get; }
+        double RouteLength(int route);
+        TrackPoint3 PointAt(double distanceMm,int route);
+        TrackVector3 TangentAt(double distanceMm,int route);
     }
 
     [Serializable]
-    public sealed class TrackDefinition : ITrackGeometry
+    public sealed class TrackDefinition : ITrackPath3D
     {
         public string id, label, scaleId;
         public string trackSystemId = "standard", catalogueId = "standard";
@@ -85,6 +121,8 @@ namespace ModelRailway
             if(!IsPoint||route==0)return Tangent(s);
             double a=Math.Clamp((s-toeLeadMm)/BranchRadiusMm,0,angleDegrees*Math.PI/180);return new MmPoint(handedness*Math.Sin(a),Math.Cos(a));
         }
+        public TrackPoint3 PointAt(double distanceMm,int route)=>new TrackPoint3(RoutePoint(distanceMm,route).x,0,RoutePoint(distanceMm,route).z);
+        public TrackVector3 TangentAt(double distanceMm,int route)=>new TrackVector3(RouteTangent(distanceMm,route).x,0,RouteTangent(distanceMm,route).z);
         public MmPoint EndPoint(int end) => end==0?new MmPoint(0,0):end==2?(geometryId=="fitted-turnout-v1"?new MmPoint(handedness*heelOffsetMm,straightMm):RoutePoint(RouteLength(1),1)):Point(LengthMm);
         public MmPoint EndOutward(int end) => end==0?new MmPoint(0,-1):end==2?RouteTangent(RouteLength(1),1):Tangent(LengthMm);
         public double FrogDistance(int route)
@@ -147,8 +185,17 @@ namespace ModelRailway
         public readonly TrackModel track;
         public readonly int end;
         public TrackEnd(TrackModel track, int end) { this.track = track; this.end = end; }
-        public MmPoint Position => track.origin+track.LocalEndPoint(end).Rotate(track.yawRadians);
-        public MmPoint Outward => track.spec.EndOutward(end).Rotate(track.yawRadians);
+        public TrackPoint3 Position3D => track.WorldEndPoint(end);
+        public TrackVector3 Outward3D
+        {
+            get
+            {
+                int route=end==2?1:0; double distance=end==0?0:track.spec.RouteLength(route);
+                return track.spec.TangentAt(distance,route).RotateYaw(track.yawRadians)*(end==0?-1:1);
+            }
+        }
+        public MmPoint Position => Position3D.Ground;
+        public MmPoint Outward => new MmPoint(Outward3D.x,Outward3D.z);
     }
 
     public sealed class TrackModel
@@ -156,6 +203,8 @@ namespace ModelRailway
         public string id = Guid.NewGuid().ToString("N");
         public TrackDefinition spec;
         public MmPoint origin;
+        public double elevationMm;
+        public TrackPoint3 Origin3D=>new TrackPoint3(origin.x,elevationMm,origin.z);
         public double yawRadians;
         public readonly TrackEnd?[] links;
         public readonly double[] jointAdjustmentsMm;
@@ -169,6 +218,13 @@ namespace ModelRailway
         { this.spec = spec; this.origin = origin; this.yawRadians = yawRadians; links=new TrackEnd?[spec.EndCount]; jointAdjustmentsMm=new double[spec.EndCount]; }
         public double RouteLength(int route) => spec.RouteLength(route) + (jointAdjustmentsMm[0] + jointAdjustmentsMm[spec.RouteEnd(route)]) / 2;
         public MmPoint LocalEndPoint(int end) => spec.EndPoint(end) + spec.EndOutward(end) * (jointAdjustmentsMm[end] / 2);
+        public TrackPoint3 LocalEndPoint3(int end)
+        {
+            int route=end==2?1:0; double distance=end==0?0:spec.RouteLength(route);
+            var p=LocalEndPoint(end); var tangent=spec.TangentAt(distance,route)*(end==0?-1:1);
+            double y=spec.PointAt(distance,route).yMm+tangent.y*(jointAdjustmentsMm[end]/2);
+            return new TrackPoint3(p.x,y,p.z);
+        }
         public MmPoint LocalPoint(double s, int route = 0)
         {
             double body = s - jointAdjustmentsMm[0] / 2, length = spec.RouteLength(route);
@@ -176,9 +232,24 @@ namespace ModelRailway
             if (body > length) return spec.RoutePoint(length, route) + spec.RouteTangent(length, route) * (body - length);
             return spec.RoutePoint(body, route);
         }
+        public TrackPoint3 LocalPoint3(double s,int route=0)
+        {
+            double body=s-jointAdjustmentsMm[0]/2,length=spec.RouteLength(route);
+            if(body<0)return spec.PointAt(0,route)+spec.TangentAt(0,route)*body;
+            if(body>length)return spec.PointAt(length,route)+spec.TangentAt(length,route)*(body-length);
+            return spec.PointAt(body,route);
+        }
         public MmPoint LocalTangent(double s, int route = 0) => spec.RouteTangent(Math.Clamp(s - jointAdjustmentsMm[0] / 2, 0, spec.RouteLength(route)), route);
         public MmPoint Point(double s,int route=0) => origin + LocalPoint(s,route).Rotate(yawRadians);
         public MmPoint Tangent(double s,int route=0) => LocalTangent(s,route).Rotate(yawRadians);
+        public TrackPoint3 WorldPoint3(double s,int route=0)
+        {
+            var local=LocalPoint3(s,route).RotateYaw(yawRadians);
+            return new TrackPoint3(origin.x+local.xMm,elevationMm+local.yMm,origin.z+local.zMm);
+        }
+        public TrackVector3 WorldTangent3(double s,int route=0)=>spec.TangentAt(Math.Clamp(s-jointAdjustmentsMm[0]/2,0,spec.RouteLength(route)),route).RotateYaw(yawRadians);
+        public TrackPoint3 WorldEndPoint(int end)
+        { var local=LocalEndPoint3(end).RotateYaw(yawRadians); return new TrackPoint3(origin.x+local.xMm,elevationMm+local.yMm,origin.z+local.zMm); }
         public bool RouteOpen(int route) => route>=0&&route<spec.RouteCount&&(!spec.IsPoint||route==selectedRoute);
         public double Drive(int route) => route==1?branchDrive:drive;
         public bool Fault(int route) => route==1?branchFault:fault;
@@ -205,6 +276,7 @@ namespace ModelRailway
         public readonly List<TrackModel> tracks = new List<TrackModel>();
         public bool Fits(TrackModel t, double marginMm = 16)
         {
+            if(!double.IsFinite(t.elevationMm))return false;
             for(int route=0;route<t.spec.RouteCount;route++)
             {
             double length=t.RouteLength(route);
@@ -242,12 +314,13 @@ namespace ModelRailway
                 for (int a = 0; a < moving.links.Length; a++) for (int b = 0; b < t.links.Length; b++)
                 {
                     if (moving.links[a].HasValue || t.links[b].HasValue) continue;
-                    double d = (moving.End(a).Position - t.End(b).Position).Length;
+                    double d = (moving.End(a).Position3D - t.End(b).Position3D).Length;
                     if (d < best) { best = d; source = moving.End(a); target = t.End(b); }
                 }
             }
             if (!source.HasValue) return false;
             TrackEnd src = source.Value, dst = target.Value;
+            moving.elevationMm=dst.Position3D.yMm;
             MmPoint localOut = moving.spec.EndOutward(src.end);
             MmPoint desired = dst.Outward * -1;
             moving.yawRadians = Math.Atan2(desired.x, desired.z) - Math.Atan2(localOut.x, localOut.z);
@@ -267,11 +340,12 @@ namespace ModelRailway
                     for (int b = 0; b < t.links.Length; b++)
                     {
                         if (moving.links[a].HasValue || t.links[b].HasValue) continue;
+                        if (Math.Abs(moving.End(a).Position3D.yMm-t.End(b).Position3D.yMm)>1e-8) continue;
                         double residual = (moving.End(a).Position - t.End(b).Position).Length;
                         var movingProfile = fitting.Resolve(moving); var targetProfile = fitting.Resolve(t);
                         double capture = Math.Max(0.01, Math.Min(movingProfile.maximumCircuitAdjustmentMm, targetProfile.maximumCircuitAdjustmentMm));
                         if (residual > 25) continue;
-                        if (MmPoint.Dot(moving.End(a).Outward, t.End(b).Outward) > -0.99999999) continue;
+                        if (TrackVector3.Dot(moving.End(a).Outward3D,t.End(b).Outward3D)>-0.99999999) continue;
                         if (residual > capture + TrackFitting.GeometryToleranceMm)
                         { if(lastFitting == null) lastFitting = new TrackFittingResult { message = "Track placed; nearby endpoint remains unconnected because its gap exceeds the circuit fitting limit." }; continue; }
                         if (residual <= TrackFitting.GeometryToleranceMm)
@@ -298,6 +372,8 @@ namespace ModelRailway
             return count;
         }
         public bool Nearest(MmPoint point, out TrackCursor cursor, double maxMm = 35)
+            =>Nearest(new TrackPoint3(point.x,0,point.z),out cursor,maxMm);
+        public bool Nearest(TrackPoint3 point,out TrackCursor cursor,double maxMm=35)
         {
             cursor = default; double best = maxMm;
             foreach (var t in tracks)
@@ -310,16 +386,16 @@ namespace ModelRailway
                 int n = Math.Max(8, (int)(length / 8)); int index = 0; double localBest = double.MaxValue;
                 for (int i = 0; i <= n; i++)
                 {
-                    double d = (point - t.Point(length * i / n,route)).Length;
+                    double d = (point - t.WorldPoint3(length * i / n,route)).Length;
                     if (d < localBest) { localBest = d; index = i; }
                 }
                 double lo = Math.Max(0, (index - 1) * length / n), hi = Math.Min(length, (index + 1) * length / n);
                 for (int i = 0; i < 40; i++)
                 {
                     double a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3;
-                    if ((point - t.Point(a,route)).Length < (point - t.Point(b,route)).Length) hi = b; else lo = a;
+                    if ((point - t.WorldPoint3(a,route)).Length < (point - t.WorldPoint3(b,route)).Length) hi = b; else lo = a;
                 }
-                double s = (lo + hi) / 2, dist = (point - t.Point(s,route)).Length;
+                double s = (lo + hi) / 2, dist = (point - t.WorldPoint3(s,route)).Length;
                 if (dist < best) { best = dist; cursor = new TrackCursor(t, s, 1,route); }
                 }
             }
@@ -348,6 +424,8 @@ namespace ModelRailway
         public double LengthMm => track.RouteLength(route);
         public MmPoint Position => track.Point(distanceMm,route);
         public MmPoint Tangent => track.Tangent(distanceMm,route) * forward;
+        public TrackPoint3 Position3D => track.WorldPoint3(distanceMm,route);
+        public TrackVector3 Tangent3D => track.WorldTangent3(distanceMm,route)*forward;
         public bool Offset(double mm, out TrackCursor result)
         {
             result = this;

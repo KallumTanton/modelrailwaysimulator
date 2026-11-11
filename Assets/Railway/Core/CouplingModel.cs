@@ -44,7 +44,7 @@ namespace ModelRailway
             if(a==b||!a.placed||!b.placed||a.dragging||b.dragging||a.scaleId!=b.scaleId) return false;
             if(!a.Coupler(ea,out var ca)||!b.Coupler(eb,out var cb))return false;
             if(!RailPath.Distance(ca,cb,CaptureMm,out _))return false;
-            return MmPoint.Dot(ca.Tangent*Sign(ea),cb.Tangent*Sign(eb)) < -0.98;
+            return TrackVector3.Dot(ca.Tangent3D*Sign(ea),cb.Tangent3D*Sign(eb)) < -0.98;
         }
         public static bool OnRamp(LayoutSession session,CouplerLink link) =>
             link.a.Coupler(link.endA,out var a)&&session.ramps.Any(r=>r.Covers(a)) ||
