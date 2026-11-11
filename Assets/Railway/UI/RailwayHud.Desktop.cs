@@ -95,6 +95,7 @@ namespace ModelRailway
             BuildScenics(scenicContent);
             BuildOperatingDock();
             BuildGradeToolbar();
+            BuildLiftToolbar();
         }
 
         UnityEngine.UI.ScrollRect ScrollArea(string name,RectTransform parent,float top)
@@ -235,7 +236,7 @@ namespace ModelRailway
         {
             float width=canvas.rect.width,height=canvas.rect.height;
             float left=toolPanel.activeSelf?RailWidth+PanelWidth+16:RailWidth+8;
-            float bottom = DockHeight + RefreshGradeToolbar(left);
+            float bottom = DockHeight + RefreshGradeToolbar(left) + RefreshLiftToolbar(left);
             sim.SetWorkspaceViewport(new Rect(left/width,bottom/height,(width-left)/width,Mathf.Max(1,height-bottom-HeaderHeight)/height));
             for(int i=0;i<viewButtons.Length;i++)viewButtons[i].color=sim.ViewMode==i?Palette.Green:Palette.Panel;
             nextControllerButton.interactable=sim.Session.controllers.Count>1;

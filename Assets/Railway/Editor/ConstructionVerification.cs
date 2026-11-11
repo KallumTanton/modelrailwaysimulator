@@ -96,10 +96,80 @@ namespace ModelRailway.Editor
             c.SetGradeMode(TrackGradeMode.Increase);
             Check(!c.Preview(high).Allowed && c.Preview(high).message.Contains("80 mm"), "support height limit is enforced");
         }
+        static void VerifyLift()
+        {
+            var session = new LayoutSession();
+            var layout = session.layout;
+            layout.depthMm = 1600;
+            var spec = RailwayCatalogue.Track("s168");
+            double position = -680;
+            for (int i = 0; i < 8; i++)
+            {
+                if (i == 2) position += 0.1;
+                bool reversed = i % 2 == 1;
+                var track = new TrackModel(spec, new MmPoint(0, position + (reversed ? spec.LengthMm : 0)),
+                    reversed ? Math.PI : 0);
+                layout.tracks.Add(track);
+                if (i > 0)
+                {
+                    var previous = layout.tracks[i - 1];
+                    int entry = reversed ? 1 : 0;
+                    previous.links[entry] = track.End(entry);
+                    track.links[entry] = previous.End(entry);
+                    if (i == 2) previous.jointAdjustmentsMm[entry] = track.jointAdjustmentsMm[entry] = 0.1;
+                }
+                position += spec.LengthMm;
+            }
+            Check(TrackFitting.Validate(layout, out _), "retrofit fixture has a valid fitted joint");
+            var ids = new[] { layout.tracks[3].id, layout.tracks[4].id };
+            var ramp = new UncouplingRampModel { cursor = new TrackCursor(layout.tracks[2], 70, 1) };
+            session.ramps.Add(ramp);
+            session.controllers.Add(new ControllerModel { feeder = layout.tracks[3] });
+            var measurement = new MeasurementAnnotation();
+            measurement.a.trackId = ramp.cursor.track.id;
+            measurement.a.distanceMm = ramp.cursor.distanceMm;
+            measurement.a.snapped = true;
+            layout.measurements.Add(measurement);
+
+            string before = LayoutPersistence.Serialize(session);
+            var normal = TrackLift.Evaluate(session, ids, 5, false);
+            var shallow = TrackLift.Evaluate(session, ids, 5, true);
+            Check(normal.Allowed && shallow.Allowed, "both grade presets can lift the run");
+            Check(normal.ChangedTrackIds.Count == 6 && shallow.ChangedTrackIds.Count == 8, "shallow approaches use more pieces");
+            Check(LayoutPersistence.Serialize(session) == before, "retrofit preview leaves the live session unchanged");
+            var trial = shallow.Session;
+            foreach (var track in trial.layout.tracks.Where(t => ids.Contains(t.id)))
+                Check(track.elevationMm == 5 && track.GradeProfile == null && track.SupportSleeperInterval == 30,
+                    "selected run remains level with shallow support spacing");
+            Check(TrackFitting.Validate(trial.layout, out _), "graded fitted joints close in 3D");
+            for (int i = 0; i < layout.tracks.Count; i++)
+            {
+                var old = layout.tracks[i];
+                var revised = trial.layout.tracks[i];
+                Check(old.origin.Equals(revised.origin) && old.yawRadians == revised.yawRadians &&
+                    old.jointAdjustmentsMm.SequenceEqual(revised.jointAdjustmentsMm), "lift preserves plan pose and fitted adjustments");
+            }
+            Near((trial.ramps[0].cursor.Position - ramp.cursor.Position).Length, 0, "ramp keeps its plan station");
+            Near((trial.layout.measurements[0].a.Resolve(trial.layout) - measurement.a.Resolve(layout)).Length, 0,
+                "measurement keeps its plan station");
+            Check(trial.controllers[0].feeder.id == session.controllers[0].feeder.id, "feeder stays on its original track");
+            Check(LayoutPersistence.Serialize(LayoutPersistence.Deserialize(LayoutPersistence.Serialize(trial))) ==
+                LayoutPersistence.Serialize(trial), "retrofit save round trip");
+            var lower = TrackLift.Evaluate(trial, ids, -5, true);
+            Check(lower.Allowed && lower.Session.layout.tracks.All(t => t.GradeProfile == null && Math.Abs(t.elevationMm) < 1e-8),
+                "lowering restores board level");
+            Check(!TrackLift.Evaluate(session, ids, -5, false).Allowed, "reject lifting below board");
+            Check(!TrackLift.Evaluate(session, new[] { layout.tracks[2].id, layout.tracks[4].id }, 5, false).Allowed,
+                "reject a disconnected selection");
+            Check(!TrackLift.Evaluate(session, ids, 20, true).Allowed, "reject an approach that is too short");
+            session.locomotives.Add(new LocomotiveModel { placed = true, cursor = new TrackCursor(layout.tracks[2], 84, 1) });
+            Check(TrackLift.Evaluate(session, ids, 5, false).Message.Contains("rolling stock"), "reject occupied approaches");
+        }
         public static string RunAll()
         {
             assertions=0;
             VerifyElevationConstruction();
+            VerifyLift();
             // Every source and target port, including end-for-end curves and both point hands.
             foreach(string targetId in new[]{"s335","p-small-v2-r","p-large-v2-l"})
             foreach(string sourceId in new[]{"s168","r4-22","p-small-v2-l","p-large-v2-r"})

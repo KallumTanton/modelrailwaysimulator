@@ -83,6 +83,15 @@ namespace ModelRailway
                 if(keyboard!=null&&keyboard[Key.Escape].wasPressedThisFrame)hud.CloseModal();
                 electrical.Solve(Layout,Session.controllers,Session.locomotives);Present(0);hud.Refresh();return;
             }
+            if (LiftActive)
+            {
+                if (keyboard != null && keyboard[Key.Escape].wasPressedThisFrame) CancelLift();
+                else if (keyboard != null && keyboard[Key.Enter].wasPressedThisFrame) ApplyLift();
+                if (mouse != null && !(EventSystem.current?.IsPointerOverGameObject() ?? false)) MoveCameraFromPointer(mouse);
+                UpdateCamera();
+                electrical.Solve(Layout,Session.controllers,Session.locomotives);
+                Present(0); hud.Refresh(); return;
+            }
             if(mouse!=null&&keyboard!=null)
             {
                 bool ui=EventSystem.current!=null&&EventSystem.current.IsPointerOverGameObject();
@@ -126,12 +135,7 @@ namespace ModelRailway
                     }
                 }
                 if(!ui&&!typing)
-                {
-                    var delta=mouse.delta.ReadValue();
-                    if(mouse.rightButton.isPressed){cameraYaw+=delta.x*0.25f;cameraPitch=Mathf.Clamp(cameraPitch-delta.y*0.2f,15,89.8f);}
-                    if(mouse.middleButton.isPressed)cameraTarget+=(-viewCamera.transform.right*delta.x-Vector3.Cross(viewCamera.transform.right,Vector3.up)*delta.y)*cameraDistance*0.001f;
-                    ApplyZoom(mouse.scroll.ReadValue().y);
-                }
+                    MoveCameraFromPointer(mouse);
                 UpdateCamera();
                 if(!HasPlacement&&mouse.leftButton.wasPressedThisFrame&&!ui&&!typing)
                 {
@@ -158,6 +162,13 @@ namespace ModelRailway
             Present(dt);hud.Refresh();
         }
         public void ApplyZoom(float scroll){if(scroll!=0)cameraDistance=Mathf.Clamp(cameraDistance*Mathf.Exp(-scroll*zoomSensitivity),0.22f,12);}
+        void MoveCameraFromPointer(Mouse mouse)
+        {
+            var delta=mouse.delta.ReadValue();
+            if(mouse.rightButton.isPressed){cameraYaw+=delta.x*0.25f;cameraPitch=Mathf.Clamp(cameraPitch-delta.y*0.2f,15,89.8f);}
+            if(mouse.middleButton.isPressed)cameraTarget+=(-viewCamera.transform.right*delta.x-Vector3.Cross(viewCamera.transform.right,Vector3.up)*delta.y)*cameraDistance*0.001f;
+            ApplyZoom(mouse.scroll.ReadValue().y);
+        }
         public void NextController(){if(Session.controllers.Count==0)return;EndControlEdit();activeController=(activeController+1)%Session.controllers.Count;}
         public void ToggleTopView(){cameraPitch=cameraPitch>85?57:89.8f;UpdateCamera();}
         public void ResetCamera(){cameraTarget=new Vector3(0,0.95f,0);cameraYaw=0;cameraPitch=57;cameraDistance=2.8f;UpdateCamera();}

@@ -117,6 +117,7 @@ namespace ModelRailway
         }
         public void CancelPlacement()
         {
+            CancelLift();
             EndConstruction();
             string restore=editBefore;bool wasPlacing=HasPlacement;ClearHeld();pendingDrag=null;connecting=false;editBefore=null;editLabel=null;
             if(wasPlacing&&restore!=null)Restore(restore);

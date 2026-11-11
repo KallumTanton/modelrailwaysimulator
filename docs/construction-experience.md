@@ -36,6 +36,12 @@ The preview shows the end height and slope. It rejects a run below the board, ab
 
 The support plan follows connected runs and uses the same sleeper stations as the track view. Normal and shallow modes use 24 and 30 sleeper intervals respectively. Level continuations inherit the preceding spacing. Piers shift away from a lower running path, so a crossing may leave a longer unsupported span. Spacing rebuilds from the saved track geometry and topology. Sculpted terrain will provide its own support surface in the landscaping milestone. The spacing and height reference is the [elevated track support set](https://uk.hornby.com/products/elevated-track-support-set-r909).
 
+## Elevate existing track
+
+Select a level straight or curve. Ctrl-click to add pieces that join it and share its height, then choose **Elevate selected track** in the Track panel. The bottom toolbar starts with a 5 mm raise. Use **−5 mm / +5 mm** to adjust the preview, and choose a **Normal** or **Shallow** approach. The selected pieces stay level. Unselected straights and curves form the approaches back to their fixed connections. Turnouts stay fixed and can bound an approach.
+
+Move trains clear of the selection and its approaches before applying. The preview rejects an edit if either approach is too short or a crossing would lose clearance. Feeders stay on the same tracks, and ramps and measurement anchors keep their positions along the layout plan. Apply commits the entire preview in one undo step. Escape cancels it.
+
 ## Verification
 
 Unity 6000.6.6f1, Unity CLI 1.0.0-beta.17. All seven suites pass: 583 original, 251 editing/coupling, 617 turnout, 610 template, 128 conduction, 290 fitting and **1,313 construction assertions; 3,792 total**.

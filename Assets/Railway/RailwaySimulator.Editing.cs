@@ -127,6 +127,7 @@ namespace ModelRailway
         }
         public void DeleteSelected()
         {
+            CancelLift();
             EndConstruction();
             pendingDrag=null;
             if(HasPlacement)
@@ -156,6 +157,7 @@ namespace ModelRailway
         }
         public void ApplyPose(double xMm,double zMm,double yawDegrees)
         {
+            CancelLift();
             EndConstruction();
             var anchor=SelectedTrack;if(anchor==null||HasPlacement)return;
             if(!double.IsFinite(xMm)||!double.IsFinite(zMm)||!double.IsFinite(yawDegrees)){Message="Enter finite measurements.";return;}

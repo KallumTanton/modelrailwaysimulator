@@ -14,14 +14,16 @@ namespace ModelRailway
         int renderedSupportKey;
 
         void PresentElevationSupports(PlacementAssessment assessment)
+            => PresentElevationSupports(assessment?.proposal?.layout ?? Layout,
+                assessment?.proposal == null ? null : assessment.preview.id);
+
+        void PresentElevationSupports(LayoutModel model, string previewId = null)
         {
-            var model = assessment?.proposal?.layout ?? Layout;
             if (ViewMode != 0 || !model.tracks.Any(t => t.CanGrade && TrackElevation.IsElevated(t)))
             {
                 if (supportRoot && supportRoot.activeSelf) supportRoot.SetActive(false);
                 return;
             }
-            string previewId = assessment?.proposal == null ? null : assessment.preview.id;
             var key = new HashCode();
             key.Add(previewId);
             foreach (var track in model.tracks)

@@ -18,6 +18,7 @@ namespace ModelRailway
             "Entry " + Construction.EntryPort + " / " + (Construction.BranchContinuation ? "branch" : "through") + " continuation. Click or Enter to lay.";
         public void ToggleConstruction()
         {
+            CancelLift();
             if (Construction.Active) { EndConstruction(); return; }
             var selectedTrack = SelectedTrack; CancelPlacement(); Construction.Start();
             if (selectedTrack != null)
@@ -100,6 +101,7 @@ namespace ModelRailway
         }
         void PresentConstruction()
         {
+            if (LiftActive) { PresentLift(); return; }
             if (Construction.Active) RefreshConstruction();
             var assessment = PlacementAssessment;
             bool show = Construction.Active || heldTrack != null || hud.TrackTabOpen;

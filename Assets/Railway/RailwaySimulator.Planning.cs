@@ -18,7 +18,7 @@ namespace ModelRailway
         string selectedFindingTrackId,selectedFindingSecondId;
         List<ClearanceFinding> cachedPlanningFindings;int lastPlanningCheck=-100;
         readonly Dictionary<string,GameObject> measurementViews=new Dictionary<string,GameObject>();
-        public void TogglePlanningMode(){if(PlanningMode)ExitPlanningMode();else{PlanningMode=true;measuringFrom=null;Message="Planning: click two points; endpoints and board edges snap within 25 mm. Esc cancels.";}}
+        public void TogglePlanningMode(){CancelLift();if(PlanningMode)ExitPlanningMode();else{PlanningMode=true;measuringFrom=null;Message="Planning: click two points; endpoints and board edges snap within 25 mm. Esc cancels.";}}
         public void ExitPlanningMode(){PlanningMode=false;measuringFrom=null;measuringPreview=null;if(measurementPreviewObject)measurementPreviewObject.SetActive(false);if(measurementSnapMarker)measurementSnapMarker.SetActive(false);Message="Planning overlay hidden.";}
         public void CancelMeasurement(){measuringFrom=null;measuringPreview=null;Message="Measurement cancelled.";}
         public bool MeasurementPending=>measuringFrom!=null;

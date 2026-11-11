@@ -12,6 +12,7 @@ namespace ModelRailway
         public const int NormalSleeperInterval = 24, ShallowSleeperInterval = 30;
         public const double MaximumSupportHeightMm = 80, MinimumCrossingHeightMm = 60;
         const double EasingLengthMm = 84;
+        internal const double MaximumGradeChangePerMm = NormalGrade / EasingLengthMm;
         const double TrackEnvelopeWidthMm = 36, SampleStepMm = 6, MinimumPierHeightMm = 1;
 
         public static double RequestedGrade(TrackGradeMode mode) => mode switch
@@ -36,7 +37,7 @@ namespace ModelRailway
                     ? "This piece needs level track at board height." : null;
 
             double length = track.spec.LengthMm;
-            double maximumChange = length * NormalGrade / EasingLengthMm;
+            double maximumChange = length * MaximumGradeChangePerMm;
             double exit = incoming + Math.Clamp(RequestedGrade(mode) - incoming, -maximumChange, maximumChange);
             double rise = length * (incoming + exit) / 2;
             bool reversed = entryPort != 0;

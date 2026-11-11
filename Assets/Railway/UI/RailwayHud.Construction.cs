@@ -8,7 +8,7 @@ namespace ModelRailway
     {
         TMP_InputField catalogueSearch;
         TMP_Text constructionHelp;
-        UnityEngine.UI.Button recentButton, extendButton, freeButton, branchButton, entryButton;
+        UnityEngine.UI.Button recentButton, extendButton, freeButton, branchButton, entryButton, elevateButton;
         RectTransform trackControls;
         RectTransform gradeToolbar;
         TMP_Text gradeReadout;
@@ -49,6 +49,7 @@ namespace ModelRailway
             poseX=Input("X mm",trackControls,"0",14,190,92);poseZ=Input("Z mm",trackControls,"0",112,190,92);poseYaw=Input("Yaw degrees",trackControls,"0",210,190,96);
             Button("Apply exact pose",trackControls,"Apply exact pose",14,235,292,30,()=>
             {if(Number(poseX.text,out double x)&&Number(poseZ.text,out double z)&&Number(poseYaw.text,out double yaw))sim.ApplyPose(x,z,yaw);else sim.SetMessage("Enter finite decimal measurements.");});
+            elevateButton=Button("Elevate selection",trackControls,"Elevate selected track",14,272,292,32,sim.BeginLift);
             RefreshCatalogue();
         }
         public void SetCatalogueFilter(string filter)
@@ -128,6 +129,8 @@ namespace ModelRailway
             extendButton.GetComponentInChildren<TMP_Text>().text=sim.Construction.Active?"Exit construction [Esc / E]":"Extend from endpoint [E]";
             freeButton.GetComponentInChildren<TMP_Text>().text=sim.PlaceDisconnected?"Disconnected placement [G]":"Connections on [G]";
             entryButton.interactable=branchButton.interactable=sim.Construction.Active;
+            elevateButton.interactable = !sim.Construction.Active && !sim.HasPlacement && !sim.LiftActive &&
+                !sim.PlanningMode && sim.LiftSelectionError == null;
             branchButton.GetComponentInChildren<TMP_Text>().text=sim.Construction.BranchContinuation?"Through [C]":"Branch [C]";
             var assessment=sim.PlacementAssessment;status.text=assessment?.message??sim.Message;
             status.color=assessment!=null&&!assessment.Allowed?Palette.Fault:Palette.Accent;

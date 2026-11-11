@@ -78,5 +78,13 @@ namespace ModelRailway
             }
             return station;
         }
+
+        internal double DistanceAtStation(double stationMm)
+        {
+            if (stationMm <= 0) return 0;
+            if (stationMm >= planLength) return LengthMm;
+            int index = Math.Min(Intervals - 1, (int)(stationMm / planLength * Intervals));
+            return lengths[index] + Integrate(index * planLength / Intervals, stationMm);
+        }
     }
 }
