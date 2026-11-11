@@ -14,7 +14,9 @@ An optional `grade` object on a straight or curve stores `riseMm`, `startGrade`,
 
 Track cursors measure developed 3D distance. Rail positions, wheelsets, and endpoint tangents use the same path, while the catalogue dimensions and plan footprint are retained. Construction CSV reports the catalogue length in `length_mm` and the developed route length, including joint extensions, in `fitted_route0_length_mm`.
 
-Joins require matching 3D positions and opposing outward tangents. Existing fitting adjustments are preserved. The planar fitting solver leaves graded circuits alone, so new joins in those circuits require exact alignment. Grade controls, support placement, and height-aware clearance belong to the next construction pass.
+Joins require matching 3D positions and opposing outward tangents. Existing fitting adjustments are preserved. The planar fitting solver leaves graded circuits alone, so new joins in those circuits require exact alignment.
+
+The optional `supportSleeperInterval` is 30 on shallow runs and defaults to 24 when absent. Supports are derived from the sleeper stations and links when the layout loads. See [graded construction](construction-experience.md#graded-construction) for the placement rules.
 
 ## Scenery (version 8)
 

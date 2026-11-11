@@ -26,7 +26,7 @@ namespace ModelRailway
             physical=new GameObject("Sleepers and rails");physical.transform.SetParent(transform,false);
             abstractRoot=new GameObject("Abstract track");abstractRoot.transform.SetParent(transform,false);
             pickRoot=new GameObject("Track pick areas");pickRoot.transform.SetParent(transform,false);
-            int sleepers=Math.Max(2,(int)(spec.LengthMm/7));
+            int sleepers=spec.SleeperIntervals;
             for(int i=0;i<=sleepers;i++)
             {
                 double s=spec.LengthMm*i/sleepers;var p=spec.Point(s);float width=0.031f;

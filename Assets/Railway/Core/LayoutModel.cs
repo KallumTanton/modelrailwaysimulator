@@ -87,6 +87,7 @@ namespace ModelRailway
         readonly double[] frogDistances={double.NaN,double.NaN};
         public bool IsPoint => handedness != 0;
         public bool IsCurve => radiusMm > 0 && !IsPoint;
+        public int SleeperIntervals => Math.Max(2, (int)(LengthMm / 7));
         public string Category => IsPoint ? "Point" : IsCurve ? "Curve" : "Straight";
         public int RouteCount => IsPoint ? 2 : 1;
         public int EndCount => IsPoint ? 3 : 2;
@@ -203,6 +204,7 @@ namespace ModelRailway
         public TrackDefinition spec;
         public MmPoint origin;
         public double elevationMm;
+        public int SupportSleeperInterval { get; internal set; } = TrackElevation.NormalSleeperInterval;
         public TrackGradeProfile GradeProfile { get; internal set; }
         public bool CanGrade => !spec.IsPoint && spec.geometryId == "circular-v1";
         public TrackPoint3 Origin3D=>new TrackPoint3(origin.x,elevationMm,origin.z);

@@ -44,9 +44,62 @@ namespace ModelRailway.Editor
         }
         [MenuItem("Railway/Verify construction experience")]
         public static void RunMenu()=>Debug.Log(RunAll());
+        static void VerifyElevationConstruction()
+        {
+            var s = Session("s168");
+            var seed = s.layout.tracks[0];
+            var c = new ConstructionCoordinator();
+            var history = new LayoutHistory();
+            Check(c.Begin(s.layout, new EndpointReference(seed.id, 1)), "choose the grade entry");
+            c.Select(RailwayCatalogue.Track("s168"));
+            c.SetGradeMode(TrackGradeMode.Decrease);
+            Check(!c.Preview(s).Allowed && !c.Place(s, history).Allowed && history.UndoCount == 0,
+                "descending through the board leaves no edit");
+            c.SetGradeMode(TrackGradeMode.ShallowIncrease);
+            c.CycleEntry();
+            var climb = Lay(c, s, history).preview;
+            Near(climb.End(0).Position3D.yMm, 1.68, "reversed entry builds upward");
+            Near(climb.GradeProfile.StartGrade, -0.02, "reversed grade has the authored sign");
+            Near((climb.End(1).Outward3D + seed.End(1).Outward3D).Length, 0, "entry is tangent to the base");
+            Check(climb.SupportSleeperInterval == 30, "shallow grade sets support spacing");
+            c.Select(RailwayCatalogue.Track("p-small-v2-r"));
+            Check(!c.Preview(s).Allowed, "points cannot extend a raised run");
+            c.Select(RailwayCatalogue.Track("s168"));
+            c.SetGradeMode(TrackGradeMode.Level);
+            var ease = Lay(c, s, history).preview;
+            Near(ease.End(1).Outward3D.y, 0, "level mode eases the run flat");
+            Near(ease.End(1).Position3D.yMm, 3.36, "level mode retains the resulting height");
+            var plateau = Lay(c, s, history).preview;
+            Check(plateau.GradeProfile == null && plateau.SupportSleeperInterval == 30, "level continuation inherits the support spacing");
+            var supports = TrackElevation.Supports(s.layout);
+            Check(supports.Count >= 2 && supports.Any(p => p.trackId == plateau.id), "raised level track receives supports");
+            var copy = LayoutPersistence.Deserialize(LayoutPersistence.Serialize(s));
+            var restored = TrackElevation.Supports(copy.layout);
+            Check(supports.Select(p => p.top).SequenceEqual(restored.Select(p => p.top)), "support anchors rebuild exactly after reload");
+            Check(history.UndoCount == 3, "each successful piece records one edit");
+
+            var other = new LayoutSession();
+            var lower = new TrackModel(RailwayCatalogue.Track("s168"), new MmPoint(0, -84));
+            other.layout.tracks.Add(lower);
+            var upper = new TrackModel(lower.spec, new MmPoint(-84, 0), Math.PI / 2) { elevationMm = 50 };
+            var rejected = PlacementValidation.Evaluate(other, upper, disconnected: true);
+            Check(!rejected.Allowed && rejected.message.Contains("Crossing"), "low crossing is rejected even in disconnected mode");
+            upper.elevationMm = 65;
+            Check(PlacementValidation.Commit(other, upper, disconnected: true).Allowed, "crossing with headroom remains independent");
+            Check(upper.links.All(l => !l.HasValue), "over-under tracks do not connect");
+            Check(TrackElevation.Supports(other.layout).All(p => Math.Abs(p.top.xMm) >= 30),
+                "supports stay out of the lower running path");
+
+            var high = Session("s168");
+            high.layout.tracks[0].elevationMm = 79;
+            c.Begin(high.layout, new EndpointReference(high.layout.tracks[0].id, 1));
+            c.SetGradeMode(TrackGradeMode.Increase);
+            Check(!c.Preview(high).Allowed && c.Preview(high).message.Contains("80 mm"), "support height limit is enforced");
+        }
         public static string RunAll()
         {
             assertions=0;
+            VerifyElevationConstruction();
             // Every source and target port, including end-for-end curves and both point hands.
             foreach(string targetId in new[]{"s335","p-small-v2-r","p-large-v2-l"})
             foreach(string sourceId in new[]{"s168","r4-22","p-small-v2-l","p-large-v2-r"})

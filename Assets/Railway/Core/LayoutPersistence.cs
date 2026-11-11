@@ -56,6 +56,8 @@ namespace ModelRailway
                 if (t.GradeProfile is TrackGradeProfile grade)
                     b.Append(",\"grade\":{\"riseMm\":").Append(N(grade.RiseMm)).Append(",\"startGrade\":")
                      .Append(N(grade.StartGrade)).Append(",\"endGrade\":").Append(N(grade.EndGrade)).Append('}');
+                if (t.SupportSleeperInterval != TrackElevation.NormalSleeperInterval)
+                    b.Append(",\"supportSleeperInterval\":").Append(t.SupportSleeperInterval);
                 b.Append(",\"hand\":").Append(t.spec.handedness).Append(",\"toeLeadMm\":").Append(N(t.spec.toeLeadMm))
                  .Append(",\"heelOffsetMm\":").Append(N(t.spec.heelOffsetMm)).Append(",\"selectedRoute\":").Append(t.selectedRoute)
                  .Append(",\"frogType\":").Append(Q(t.spec.IsPoint?"insulated":"none"))
@@ -146,7 +148,7 @@ namespace ModelRailway
         public class Document { public FittingSettingsRecord fitting; public int version; public string units, room; public double widthMm, depthMm, boardThicknessMm, legHeightMm; public TrackRecord[] tracks; public ControllerRecord[] controllers; public LocoRecord[] locomotives, wagons; public RampRecord[] ramps; public ScenicRecord[] scenics; public CouplingRecord[] couplings; public MeasurementRecord[] measurements; public DiagnosticRecord diagnostics; }
         public class MeasurementRecord { public string id,label,aTrack,bTrack,aKind,bKind; public int aRoute,bRoute,aEndpoint,bEndpoint; public double aDistanceMm,bDistanceMm,aXmm,aZmm,bXmm,bZmm; }
         public class DiagnosticRecord { public double trackThresholdMm,edgeThresholdMm; }
-        public class TrackRecord { public GradeRecord grade; public TrackFittingProfile fittingOverride; public double[] jointAdjustmentsMm; public string trackSystemId, catalogueId; public string id, specId, scaleId, link0, link1,link2,frogType,geometryId; public double gaugeMm, straightMm, radiusMm, angleDegrees, xMm, yMm, zMm, yawRadians,toeLeadMm,heelOffsetMm,branchTailMm; public int end0, end1,end2,hand,selectedRoute; }
+        public class TrackRecord { public GradeRecord grade; public TrackFittingProfile fittingOverride; public double[] jointAdjustmentsMm; public string trackSystemId, catalogueId; public string id, specId, scaleId, link0, link1,link2,frogType,geometryId; public double gaugeMm, straightMm, radiusMm, angleDegrees, xMm, yMm, zMm, yawRadians,toeLeadMm,heelOffsetMm,branchTailMm; public int end0, end1,end2,hand,selectedRoute,supportSleeperInterval; }
         public class GradeRecord { public double riseMm, startGrade, endGrade; }
         public class ControllerRecord { public string id, feeder; public double xMm, zMm, throttle; public int polarity, direction; }
         public class LocoRecord { public string id, kind, scaleId, track; public double distanceMm,speedMmPerSecond; public int forward,route; public BogieRecord[] bogies; }
@@ -185,6 +187,12 @@ namespace ModelRailway
                 var t = new TrackModel(spec, new MmPoint(r.xMm, r.zMm), r.yawRadians) { id = r.id,elevationMm=d.version>=9?r.yMm:0,selectedRoute=r.selectedRoute };
                 if (d.version >= 10 && r.grade != null)
                     Require(t.CanGrade && t.TrySetGrade(r.grade.riseMm, r.grade.startGrade, r.grade.endGrade), "Invalid track grade.");
+                if (d.version >= 10 && r.supportSleeperInterval != 0)
+                {
+                    Require(t.CanGrade && (r.supportSleeperInterval == TrackElevation.NormalSleeperInterval ||
+                        r.supportSleeperInterval == TrackElevation.ShallowSleeperInterval), "Invalid support spacing.");
+                    t.SupportSleeperInterval = r.supportSleeperInterval;
+                }
                 ReadTrackFitting(t, r, d.version);
                 Require(session.layout.Fits(t), "A track extends beyond the board.");
                 session.layout.tracks.Add(t); map.Add(t.id, t);

@@ -1,0 +1,92 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace ModelRailway
+{
+    public sealed partial class RailwaySimulator
+    {
+        GameObject supportRoot;
+        readonly List<(Transform column, Transform cap)> supportViews = new();
+        LayoutModel renderedSupportLayout;
+        int renderedSupportKey;
+
+        void PresentElevationSupports(PlacementAssessment assessment)
+        {
+            var model = assessment?.proposal?.layout ?? Layout;
+            if (ViewMode != 0 || !model.tracks.Any(t => t.CanGrade && TrackElevation.IsElevated(t)))
+            {
+                if (supportRoot && supportRoot.activeSelf) supportRoot.SetActive(false);
+                return;
+            }
+            string previewId = assessment?.proposal == null ? null : assessment.preview.id;
+            var key = new HashCode();
+            key.Add(previewId);
+            foreach (var track in model.tracks)
+            {
+                key.Add(track.id); key.Add(track.spec);
+                key.Add(track.origin); key.Add(track.yawRadians); key.Add(track.elevationMm);
+                key.Add(track.GradeProfile); key.Add(track.SupportSleeperInterval);
+                for (int i = 0; i < track.links.Length; i++)
+                {
+                    key.Add(track.links[i]?.track.id); key.Add(track.links[i]?.end);
+                    key.Add(track.jointAdjustmentsMm[i]);
+                }
+            }
+            int state = key.ToHashCode();
+            if (!supportRoot)
+            {
+                supportRoot = new GameObject("Elevation supports");
+                supportRoot.transform.SetParent(entities, false);
+            }
+            supportRoot.SetActive(true);
+            if (model == renderedSupportLayout && state == renderedSupportKey) return;
+            renderedSupportLayout = model;
+            renderedSupportKey = state;
+            var supports = TrackElevation.Supports(model);
+            for (int i = 0; i < supports.Count; i++)
+            {
+                if (i == supportViews.Count)
+                {
+                    var column = RailVisual.Shape("Support pier", supportRoot.transform, Vector3.zero, Vector3.one, Palette.Off);
+                    var cap = RailVisual.Shape("Sleeper seat", supportRoot.transform, Vector3.zero, Vector3.one, Palette.Off);
+                    supportViews.Add((column.transform, cap.transform));
+                }
+                var support = supports[i];
+                var (pier, seat) = supportViews[i];
+                float height = (float)(support.top.yMm / 1000);
+                float capHeight = Mathf.Min(0.003f, height / 2);
+                var top = support.top.Render(RailVisual.BoardTop);
+                pier.localPosition = top - Vector3.up * (height + capHeight) / 2;
+                seat.localPosition = top - Vector3.up * capHeight / 2;
+                pier.localScale = new Vector3(0.014f, height - capHeight, 0.012f);
+                seat.localScale = new Vector3(0.032f, capHeight, 0.014f);
+                pier.localRotation = seat.localRotation = Quaternion.Euler(0, (float)(support.yaw * 180 / Math.PI), 0);
+                var material = RailVisual.Material(support.trackId == previewId ? Palette.Accent : Palette.Off);
+                pier.GetComponent<Renderer>().sharedMaterial = seat.GetComponent<Renderer>().sharedMaterial = material;
+                pier.gameObject.SetActive(true);
+                seat.gameObject.SetActive(true);
+            }
+            for (int i = supports.Count; i < supportViews.Count; i++)
+            {
+                supportViews[i].column.gameObject.SetActive(false);
+                supportViews[i].cap.gameObject.SetActive(false);
+            }
+        }
+
+        TrackPoint3? PointerElevatedRail()
+        {
+            if (!Layout.tracks.Any(TrackElevation.IsElevated)) return null;
+            var ray = viewCamera.ScreenPointToRay(Mouse.current.position.ReadValue());
+            foreach (var hit in Physics.RaycastAll(ray, 50).OrderBy(h => h.distance))
+            {
+                var view = hit.collider.GetComponentInParent<TrackView>();
+                if (!view || !trackViews.ContainsKey(view.Model.id)) continue;
+                return new TrackPoint3(hit.point.x * 1000.0, (hit.point.y - 1.016) * 1000, hit.point.z * 1000.0);
+            }
+            return null;
+        }
+    }
+}

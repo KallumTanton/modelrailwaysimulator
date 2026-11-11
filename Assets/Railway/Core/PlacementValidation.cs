@@ -45,6 +45,8 @@ namespace ModelRailway
             var result = new PlacementAssessment { kind = PlacementKind.Disconnected, preview = candidate };
             if (candidate == null || !double.IsFinite(candidate.origin.x) || !double.IsFinite(candidate.origin.z) || !double.IsFinite(candidate.elevationMm) || !double.IsFinite(candidate.yawRadians))
                 return Reject(result, "Invalid track pose.");
+            if (!candidate.CanGrade && TrackElevation.IsElevated(candidate))
+                return Reject(result, "This piece needs level track at board height.");
             if (!session.layout.Fits(candidate)) return Reject(result, "Track would extend beyond the board.");
             if (session.layout.tracks.Any(t => t.id == candidate.id)) return Reject(result, "This track is already placed.");
             LayoutSession trial;
@@ -53,6 +55,7 @@ namespace ModelRailway
             var placed = new TrackModel(candidate.spec, candidate.origin, candidate.yawRadians)
             {
                 id = candidate.id, elevationMm = candidate.elevationMm, GradeProfile = candidate.GradeProfile,
+                SupportSleeperInterval = candidate.SupportSleeperInterval,
                 selectedRoute = candidate.selectedRoute, fittingOverride = candidate.fittingOverride?.Copy()
             };
             trial.layout.tracks.Add(placed); result.preview = placed;
@@ -82,6 +85,8 @@ namespace ModelRailway
                 }
             }
             if (!TrackFitting.Validate(trial.layout, out var error)) return Reject(result, error);
+            if (TrackElevation.CrossingClearance(trial.layout, placed) is double clearance)
+                return Reject(result, FormattableString.Invariant($"Crossing needs {TrackElevation.MinimumCrossingHeightMm:0} mm between track levels. This placement gives {clearance:0.#} mm."));
             result.proposal = trial;
             result.message = result.kind == PlacementKind.Fitted ? "Physically fitted connection; adjustments remain within the joint and circuit limits." :
                 result.connections.Count > 0 ? "Exact connection. " + result.connections.Count + " joint(s)." : "Disconnected placement; endpoints remain open.";

@@ -43,7 +43,7 @@ namespace ModelRailway
         {
             CancelPlacement();BeginEdit(label);selected.Clear();primarySelection=null;deleteArmed=false;initialYaw=0;rotationRadians=0;grabOffset=default;reverseStock=false;existingHeld=false;valid=false;
         }
-        public void UpdatePlacement(MmPoint point, bool alignScenicToTrack = false)
+        public void UpdatePlacement(MmPoint point, bool alignScenicToTrack = false, TrackPoint3? railPoint = null)
         {
             if(movement!=null)
             {
@@ -63,14 +63,14 @@ namespace ModelRailway
             }
             else if(heldStock!=null)
             {
-                valid=Layout.Nearest(point,out var at);at.forward=reverseStock?-1:1;
+                valid=NearestRail(point,railPoint,out var at);at.forward=reverseStock?-1:1;
                 if(valid)valid=heldStock.CanOccupy(at)&&!CouplingSystem.Overlaps(Session,heldStock,at);
                 if(valid){heldStock.cursor=at;heldStock.placed=true;heldStock.dragging=false;stockPreview.Present(0,Session,true);heldStock.dragging=true;}
                 else stockPreview.Preview(point,false);
             }
             else if(heldRamp!=null)
             {
-                valid=Layout.Nearest(point,out var at)&&heldRamp.Fits(at);
+                valid=NearestRail(point,railPoint,out var at)&&heldRamp.Fits(at);
                 if(valid)valid=!Session.ramps.Any(r=>r!=heldRamp&&RailPath.Distance(r.cursor,at,(r.lengthMm+heldRamp.lengthMm)/2,out _));
                 if(valid){heldRamp.cursor=at;rampPreview.Present(true);}else rampPreview.Preview(point,false);
             }
@@ -85,6 +85,8 @@ namespace ModelRailway
                 scenicPreview.Rebind(scenicProposal.candidate);scenicPreview.ShowProposal(scenicProposal);Message=scenicProposal.Description;
             }
         }
+        bool NearestRail(MmPoint boardPoint, TrackPoint3? railPoint, out TrackCursor cursor)
+            => railPoint.HasValue ? Layout.Nearest(railPoint.Value, out cursor) : Layout.Nearest(boardPoint, out cursor);
         public void CommitPlacement()
         {
             if(heldScenic!=null){valid=scenicProposal!=null&&ScenicSnapService.Validate(scenicProposal,Session)==null;if(!valid){Message=scenicProposal==null?"Move onto the board first.":ScenicSnapService.Validate(scenicProposal,Session);return;}}

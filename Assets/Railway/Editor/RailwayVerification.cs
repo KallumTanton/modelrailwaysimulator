@@ -50,7 +50,7 @@ namespace ModelRailway.Editor
             var kink = new TrackModel(straight, outEnd.Position, yaw) { elevationMm = outEnd.Position3D.yMm };
             Check(!PlacementValidation.Evaluate(session, kink, new EndpointReference(curve.id, 1)).Allowed,
                 "a height match alone cannot close a sloped join");
-            var crossing = new TrackModel(straight, outEnd.Position, yaw) { elevationMm = kink.elevationMm + 5 };
+            var crossing = new TrackModel(straight, outEnd.Position, yaw) { elevationMm = kink.elevationMm + 65 };
             Check(PlacementValidation.Evaluate(session, crossing).kind == PlacementKind.Disconnected,
                 "a free end on another level does not capture placement");
             var point = new TrackModel(RailwayCatalogue.Tracks.First(t => t.IsPoint), default);

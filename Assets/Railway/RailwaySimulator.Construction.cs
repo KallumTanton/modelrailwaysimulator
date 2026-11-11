@@ -34,6 +34,11 @@ namespace ModelRailway
         { Construction.Exit(); RemovePreview(constructionPreview); constructionPreview = null; }
         public void FlipConstruction()
         { if (Construction.Active) { Construction.CycleEntry(); RefreshConstruction(); } }
+        public void SetConstructionGrade(TrackGradeMode mode)
+        {
+            Construction.SetGradeMode(mode);
+            RefreshConstruction();
+        }
         public void ToggleConstructionBranch()
         {
             if (!Construction.ToggleContinuation(Layout)) Message = "Choose a free turnout continuation; operational points use U.";
@@ -64,12 +69,20 @@ namespace ModelRailway
         }
         bool PickFreeEndpoint()
         {
-            if (!PointerBoard(out var point)) return false;
-            TrackEnd? nearest = null; double distance = 14;
+            var ray = viewCamera.ScreenPointToRay(UnityEngine.InputSystem.Mouse.current.position.ReadValue());
+            TrackEnd? nearest = null; double distance = 14, depth = double.PositiveInfinity;
             foreach (var track in Layout.tracks) for (int e = 0; e < track.links.Length; e++)
             {
-                if (track.links[e].HasValue) continue; var end = track.End(e); double d = (point - end.Position).Length;
-                if (d < distance) { distance = d; nearest = end; }
+                if (track.links[e].HasValue) continue;
+                var end = track.End(e);
+                var marker = end.Position3D.Render(1.034);
+                var plane = new Plane(Vector3.up, marker);
+                if (!plane.Raycast(ray, out float hit)) continue;
+                var point = ray.GetPoint(hit);
+                var delta = new MmPoint(point.x * 1000.0, point.z * 1000.0) - end.Position;
+                double d = delta.Length;
+                if (d < distance || nearest.HasValue && Math.Abs(d - distance) < 0.1 && hit < depth)
+                { distance = d; depth = hit; nearest = end; }
             }
             if (!nearest.HasValue) return false;
             var chosen = nearest.Value;
@@ -97,6 +110,7 @@ namespace ModelRailway
                 view.ShowConstructionEndpoints(show, active, intended, assessment != null && !assessment.Allowed);
             }
             if (constructionPreview) constructionPreview.Present(ViewMode, true, assessment != null && assessment.Allowed, true);
+            PresentElevationSupports(assessment);
         }
     }
 }

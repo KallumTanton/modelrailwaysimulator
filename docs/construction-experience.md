@@ -26,7 +26,15 @@ The preview never writes live poses, links, stock cursors, electrical state or h
 
 The solver, nominal dimensions and explicit joint allowances are unchanged. Default fitting limits remain **0.25 mm per eligible joint and 2 mm total throughout a connected circuit**, configurable from Room and through track-system/catalogue/component profile assignments. No larger geometric connection tolerance was introduced. Save/load does not refit. CSV retains full precision and fitting metadata. Version 9 adds track elevation and preserves version 1–8 compatibility.
 
-The construction validator checks endpoint joins, not general physical track-body collision or automatic route finding. It does not rotate or stretch track to compensate for angular mismatch. Exact-compatible replacement, flex track, grade profiles, vertical transitions, and 3D clearance checks are outside this milestone.
+The construction validator checks endpoint joins and raised track clearance. It does not rotate or stretch track to compensate for angular mismatch. General track-body collision and automatic route finding are separate concerns.
+
+## Graded construction
+
+Choose a free endpoint and a straight or curve. The bottom toolbar offers **Increase**, **Shallow Increase**, **Level**, **Shallow Decrease**, and **Decrease**. The normal and shallow targets are 3% and 2%. The new piece inherits the endpoint's height and slope. Short pieces can take several placements to reach the chosen slope. **Level** eases toward a zero slope at the resulting height.
+
+The preview shows the end height and slope. It rejects a run below the board, above the 80 mm pier limit, or into a point away from board level. A sampled clearance check requires 60 mm between track levels where raised routes overlap in plan. This allowance covers the current stock envelope and track structure.
+
+The support plan follows connected runs and uses the same sleeper stations as the track view. Normal and shallow modes use 24 and 30 sleeper intervals respectively. Level continuations inherit the preceding spacing. Piers shift away from a lower running path, so a crossing may leave a longer unsupported span. Spacing rebuilds from the saved track geometry and topology. Sculpted terrain will provide its own support surface in the landscaping milestone. The spacing and height reference is the [elevated track support set](https://uk.hornby.com/products/elevated-track-support-set-r909).
 
 ## Verification
 

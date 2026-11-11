@@ -10,6 +10,15 @@ namespace ModelRailway
         TMP_Text constructionHelp;
         UnityEngine.UI.Button recentButton, extendButton, freeButton, branchButton, entryButton;
         RectTransform trackControls;
+        RectTransform gradeToolbar;
+        TMP_Text gradeReadout;
+        readonly UnityEngine.UI.Button[] gradeButtons = new UnityEngine.UI.Button[5];
+        static readonly TrackGradeMode[] GradeModes =
+        {
+            TrackGradeMode.Increase, TrackGradeMode.ShallowIncrease, TrackGradeMode.Level,
+            TrackGradeMode.ShallowDecrease, TrackGradeMode.Decrease
+        };
+        const float GradeToolbarHeight = 66;
         bool recentOnly;
         public bool TrackTabOpen => toolPanel!=null && toolPanel.activeSelf && currentTab == "Track";
         void BuildTracks(Transform parent)
@@ -44,6 +53,63 @@ namespace ModelRailway
         }
         public void SetCatalogueFilter(string filter)
         {if(filter!="Straight"&&filter!="Curve"&&filter!="Point")return;CatalogueFilter=filter;RefreshCatalogue();}
+        void BuildGradeToolbar()
+        {
+            gradeToolbar = Panel("Construction grade toolbar", canvas, 0, 0, 0, GradeToolbarHeight, Palette.Ink, true).rectTransform;
+            gradeToolbar.anchorMin = Vector2.zero;
+            gradeToolbar.anchorMax = new Vector2(1, 0);
+            gradeReadout = Text("Grade preview", gradeToolbar, "", 12, 2, 560, 23, 14, Palette.Paper);
+            gradeReadout.rectTransform.anchorMax = Vector2.one;
+            gradeReadout.rectTransform.sizeDelta = new Vector2(-24, 23);
+            string[] labels = { "Increase", "Shallow Increase", "Level", "Shallow Decrease", "Decrease" };
+            for (int i = 0; i < GradeModes.Length; i++)
+            {
+                TrackGradeMode mode = GradeModes[i];
+                var button = Button(labels[i] + " grade", gradeToolbar, labels[i], 0, 0, 120, 32, () => sim.SetConstructionGrade(mode));
+                var rect = (RectTransform)button.transform;
+                rect.anchorMin = new Vector2(i / 5f, 1);
+                rect.anchorMax = new Vector2((i + 1) / 5f, 1);
+                rect.offsetMin = new Vector2(6, -60);
+                rect.offsetMax = new Vector2(-6, -27);
+                var label = button.GetComponentInChildren<TMP_Text>();
+                label.fontSize = 15;
+                label.alignment = TextAlignmentOptions.Center;
+                label.rectTransform.anchorMin = Vector2.zero;
+                label.rectTransform.anchorMax = Vector2.one;
+                label.rectTransform.offsetMin = new Vector2(4, 0);
+                label.rectTransform.offsetMax = new Vector2(-4, 0);
+                gradeButtons[i] = button;
+            }
+            gradeToolbar.gameObject.SetActive(false);
+        }
+        float RefreshGradeToolbar(float left)
+        {
+            bool visible = sim.Construction.Active;
+            gradeToolbar.gameObject.SetActive(visible);
+            if (!visible) return 0;
+            gradeToolbar.offsetMin = new Vector2(left, DockHeight);
+            gradeToolbar.offsetMax = new Vector2(0, DockHeight + GradeToolbarHeight);
+            bool plain = sim.Construction.Selected?.IsPoint != true;
+            for (int i = 0; i < GradeModes.Length; i++)
+            {
+                var button = gradeButtons[i];
+                button.interactable = plain || GradeModes[i] == TrackGradeMode.Level;
+                button.image.color = GradeModes[i] == sim.Construction.GradeMode ? Palette.Green : Palette.Panel;
+            }
+            var assessment = sim.Construction.Assessment;
+            var preview = assessment?.preview;
+            if (preview == null || preview.spec.IsPoint)
+            {
+                gradeReadout.text = plain ? "Gradient  ·  Choose an endpoint and track piece" : "Points need level track at board height";
+                return GradeToolbarHeight;
+            }
+            var exit = preview.End(1 - sim.Construction.EntryPort);
+            var direction = exit.Outward3D;
+            double slope = direction.y / Math.Sqrt(direction.x * direction.x + direction.z * direction.z);
+            gradeReadout.text = FormattableString.Invariant(
+                $"End height {exit.Position3D.yMm:0.#} mm  ·  Grade {slope:+0.#%;-0.#%;0%}  ·  Supports every {preview.SupportSleeperInterval} sleepers");
+            return GradeToolbarHeight;
+        }
         public void RefreshCatalogue()
         {
             if(catalogueSearch==null)return;

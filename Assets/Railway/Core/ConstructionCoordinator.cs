@@ -29,16 +29,29 @@ namespace ModelRailway
         public PlacementAssessment Assessment { get; private set; }
         public TrackModel Candidate { get; private set; }
         public readonly TrackCatalogueSelection Catalogue = new TrackCatalogueSelection();
-        string lastPointId, cachedState, cachedPose;
-        public void Start() { Active = true; Endpoint = null; ResetPreview(); }
+        string lastPointId, cachedState;
+        public TrackGradeMode GradeMode { get; private set; }
+        public void Start() { Active = true; Endpoint = null; GradeMode = TrackGradeMode.Level; ResetPreview(); }
         public bool Begin(LayoutModel layout, EndpointReference endpoint)
         {
             var end = endpoint.Resolve(layout);
             if (!end.HasValue || end.Value.track.links[end.Value.end].HasValue) return false;
-            Active = true; Endpoint = endpoint; lastPointId = null; BranchContinuation = false; ResetPreview(); return true;
+            Active = true; Endpoint = endpoint; lastPointId = null; BranchContinuation = false;
+            GradeMode = TrackGradeMode.Level; ResetPreview(); return true;
         }
         public void Exit() { Active = false; Endpoint = null; lastPointId = null; ResetPreview(); }
-        public void Select(TrackDefinition spec) { Selected = spec; EntryPort = 0; BranchContinuation = false; ResetPreview(); }
+        public void Select(TrackDefinition spec)
+        {
+            Selected = spec; EntryPort = 0; BranchContinuation = false;
+            if (spec.IsPoint) GradeMode = TrackGradeMode.Level;
+            ResetPreview();
+        }
+        public void SetGradeMode(TrackGradeMode mode)
+        {
+            if (!Active || Selected?.IsPoint == true || GradeMode == mode) return;
+            GradeMode = mode;
+            ResetPreview();
+        }
         public void CycleEntry() { if (Selected == null) return; EntryPort = (EntryPort + 1) % Selected.EndCount; ResetPreview(); }
         public bool ToggleContinuation(LayoutModel layout)
         {
@@ -57,21 +70,24 @@ namespace ModelRailway
             if (Selected == null || !Selected.IsPoint) return false;
             BranchContinuation = !BranchContinuation; ResetPreview(); return true;
         }
-        void ResetPreview() { Candidate = null; Assessment = null; cachedState = cachedPose = null; }
+        void ResetPreview() { Candidate = null; Assessment = null; cachedState = null; }
         public PlacementAssessment Preview(LayoutSession session)
         {
             if (!Active || !Endpoint.HasValue || Selected == null) return Assessment = null;
             var target = Endpoint.Value.Resolve(session.layout);
             if (!target.HasValue || target.Value.track.links[target.Value.end].HasValue)
             { Endpoint = null; ResetPreview(); return null; }
-            if (Candidate == null) Candidate = new TrackModel(Selected, default);
+            string state = LayoutPersistence.Serialize(session);
+            if (Assessment != null && state == cachedState) return Assessment;
+            Candidate ??= new TrackModel(Selected, default);
             var local = Selected.EndOutward(EntryPort); var desired = target.Value.Outward * -1;
             Candidate.yawRadians = Math.Atan2(desired.x, desired.z) - Math.Atan2(local.x, local.z);
             Candidate.origin = target.Value.Position - Selected.EndPoint(EntryPort).Rotate(Candidate.yawRadians);
-            Candidate.elevationMm=target.Value.Position3D.yMm;
-            string state = LayoutPersistence.Serialize(session), pose = Candidate.origin.ToString() + ":" + Candidate.elevationMm.ToString("R",CultureInfo.InvariantCulture)+":" + Candidate.yawRadians.ToString("R", CultureInfo.InvariantCulture);
-            if (Assessment == null || state != cachedState || pose != cachedPose)
-            { Assessment = PlacementValidation.Evaluate(session, Candidate, Endpoint, EntryPort); cachedState = state; cachedPose = pose; }
+            string gradeError = TrackElevation.ShapeExtension(Candidate, EntryPort, target.Value, GradeMode);
+            Assessment = gradeError == null
+                ? PlacementValidation.Evaluate(session, Candidate, Endpoint, EntryPort)
+                : new PlacementAssessment { kind = PlacementKind.Rejected, preview = Candidate, message = gradeError };
+            cachedState = state;
             return Assessment;
         }
         public PlacementAssessment Place(LayoutSession session, LayoutHistory history)
