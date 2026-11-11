@@ -14,6 +14,7 @@ namespace ModelRailway
         const double EasingLengthMm = 84;
         internal const double MaximumGradeChangePerMm = NormalGrade / EasingLengthMm;
         const double TrackEnvelopeWidthMm = 36, SampleStepMm = 6, MinimumPierHeightMm = 1;
+        const double SleeperWidthMm = 31;
 
         public static double RequestedGrade(TrackGradeMode mode) => mode switch
         {
@@ -70,13 +71,17 @@ namespace ModelRailway
         internal static double? CrossingClearance(LayoutModel layout, TrackModel proposed)
         {
             bool elevated = IsElevated(proposed);
-            if (!elevated && !layout.tracks.Any(IsElevated)) return null;
+            bool flex = proposed.spec.Flex != null;
+            if (!flex && !elevated && !layout.tracks.Any(t => IsElevated(t) || t.spec.Flex != null)) return null;
             var route = SampleTrack(proposed);
             double minimum = MinimumCrossingHeightMm;
             foreach (var other in layout.tracks)
             {
-                if (other == proposed || !elevated && !IsElevated(other) ||
-                    proposed.links.Any(link => link?.track == other)) continue;
+                bool checkLevel = flex || other.spec.Flex != null;
+                if (other == proposed || !checkLevel && !elevated && !IsElevated(other)) continue;
+                var joins = proposed.links.Where(link => link?.track == other).Select(link => link.Value.Position3D).ToArray();
+                if (!checkLevel && joins.Length != 0) continue;
+                var adjacentHeels = checkLevel ? SiblingHeelJoins(proposed, other) : null;
                 double reach = Reach(proposed) + Reach(other) + TrackEnvelopeWidthMm;
                 if ((proposed.origin - other.origin).Length > reach) continue;
                 foreach (var b in SampleTrack(other))
@@ -84,10 +89,31 @@ namespace ModelRailway
                 {
                     double vertical = Math.Abs(a.yMm - b.yMm);
                     if (vertical >= minimum || !WithinPlanDistance(a, b, TrackEnvelopeWidthMm)) continue;
+                    if (joins.Any(join => WithinPlanDistance(a, join, TrackEnvelopeWidthMm) &&
+                        WithinPlanDistance(b, join, TrackEnvelopeWidthMm))) continue;
+                    // The two continuations inherit the turnout's own spacing at
+                    // its heels. Allow that local transition while sleepers clear.
+                    if (adjacentHeels != null && !WithinPlanDistance(a, b, SleeperWidthMm) &&
+                        adjacentHeels.Any(heel => WithinPlanDistance(a, heel.proposed, TrackEnvelopeWidthMm) &&
+                            WithinPlanDistance(b, heel.other, TrackEnvelopeWidthMm))) continue;
                     minimum = vertical;
                 }
             }
             return minimum < MinimumCrossingHeightMm ? minimum : (double?)null;
+        }
+
+        static List<(TrackPoint3 proposed, TrackPoint3 other)> SiblingHeelJoins(TrackModel proposed, TrackModel other)
+        {
+            var heels = new List<(TrackPoint3, TrackPoint3)>();
+            foreach (var link in proposed.links)
+            {
+                if (!link.HasValue || !link.Value.track.spec.IsPoint || link.Value.end == 0) continue;
+                var heel = link.Value;
+                var sibling = heel.track.links[3 - heel.end];
+                if (sibling?.track == other)
+                    heels.Add((heel.Position3D, sibling.Value.Position3D));
+            }
+            return heels;
         }
 
         internal static TrackPoint3[] SampleTrack(TrackModel track)
@@ -124,7 +150,7 @@ namespace ModelRailway
         public static List<Support> Supports(LayoutModel layout)
         {
             var result = new List<Support>();
-            var raised = layout.tracks.Where(t => t.CanGrade && IsElevated(t)).ToHashSet();
+            var raised = layout.tracks.Where(t => (t.CanGrade || t.spec.Flex != null) && IsElevated(t)).ToHashSet();
             if (raised.Count == 0) return result;
             var samples = layout.tracks.ToDictionary(track => track, SampleTrack);
             var reaches = layout.tracks.ToDictionary(track => track, Reach);

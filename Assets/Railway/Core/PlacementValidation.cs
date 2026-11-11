@@ -40,12 +40,13 @@ namespace ModelRailway
         public const double IntentCaptureMm = 25;
         static PlacementAssessment Reject(PlacementAssessment result, string reason)
         { result.kind = PlacementKind.Rejected; result.message = reason; result.proposal = null; return result; }
-        public static PlacementAssessment Evaluate(LayoutSession session, TrackModel candidate, EndpointReference? anchor = null, int entryPort = 0, bool disconnected = false)
+        public static PlacementAssessment Evaluate(LayoutSession session, TrackModel candidate, EndpointReference? anchor = null, int entryPort = 0, bool disconnected = false, EndpointReference? flexExit = null)
         {
             var result = new PlacementAssessment { kind = PlacementKind.Disconnected, preview = candidate };
             if (candidate == null || !double.IsFinite(candidate.origin.x) || !double.IsFinite(candidate.origin.z) || !double.IsFinite(candidate.elevationMm) || !double.IsFinite(candidate.yawRadians))
                 return Reject(result, "Invalid track pose.");
-            if (!candidate.CanGrade && TrackElevation.IsElevated(candidate))
+            if (candidate.spec.Flex?.PlacementError is string flexError) return Reject(result, flexError);
+            if (!candidate.CanGrade && candidate.spec.Flex == null && TrackElevation.IsElevated(candidate))
                 return Reject(result, "This piece needs level track at board height.");
             if (!session.layout.Fits(candidate)) return Reject(result, "Track would extend beyond the board.");
             if (session.layout.tracks.Any(t => t.id == candidate.id)) return Reject(result, "This track is already placed.");
@@ -68,8 +69,17 @@ namespace ModelRailway
                         return Reject(result, "The selected construction endpoint is no longer free.");
                     if (!Connect(trial, placed.End(entryPort), target.Value, result)) return result;
                 }
+                if (flexExit.HasValue)
+                {
+                    var target = flexExit.Value.Resolve(trial.layout);
+                    if (!target.HasValue || target.Value.track.links[target.Value.end].HasValue)
+                        return Reject(result, "The flex exit is no longer free.");
+                    if ((placed.End(1).Position3D - target.Value.Position3D).Length > TrackFitting.GeometryToleranceMm)
+                        return Reject(result, "The flex exit must meet its target exactly.");
+                    if (!Connect(trial, placed.End(1), target.Value, result)) return result;
+                }
                 // Exact joints first: the primary placement is established before fitting a closing seam.
-                for (int pass = 0; pass < 2; pass++) for (int e = 0; e < placed.links.Length; e++)
+                for (int pass = 0; placed.spec.Flex == null && pass < 2; pass++) for (int e = 0; e < placed.links.Length; e++)
                 {
                     if (placed.links[e].HasValue) continue;
                     var source = placed.End(e);
@@ -86,7 +96,9 @@ namespace ModelRailway
             }
             if (!TrackFitting.Validate(trial.layout, out var error)) return Reject(result, error);
             if (TrackElevation.CrossingClearance(trial.layout, placed) is double clearance)
-                return Reject(result, FormattableString.Invariant($"Crossing needs {TrackElevation.MinimumCrossingHeightMm:0} mm between track levels. This placement gives {clearance:0.#} mm."));
+                return Reject(result, clearance <= TrackFitting.GeometryToleranceMm
+                    ? "The new route is too close to another track."
+                    : FormattableString.Invariant($"Crossing needs {TrackElevation.MinimumCrossingHeightMm:0} mm between track levels. This placement gives {clearance:0.#} mm."));
             result.proposal = trial;
             result.message = result.kind == PlacementKind.Fitted ? "Physically fitted connection; adjustments remain within the joint and circuit limits." :
                 result.connections.Count > 0 ? "Exact connection. " + result.connections.Count + " joint(s)." : "Disconnected placement; endpoints remain open.";
@@ -114,9 +126,9 @@ namespace ModelRailway
             if (!fit.success) { Reject(result, fit.message); return false; }
             connection.kind = PlacementKind.Fitted; result.kind = PlacementKind.Fitted; return true;
         }
-        public static PlacementAssessment Commit(LayoutSession session, TrackModel candidate, EndpointReference? anchor = null, int entryPort = 0, bool disconnected = false)
+        public static PlacementAssessment Commit(LayoutSession session, TrackModel candidate, EndpointReference? anchor = null, int entryPort = 0, bool disconnected = false, EndpointReference? flexExit = null)
         {
-            var result = Evaluate(session, candidate, anchor, entryPort, disconnected);
+            var result = Evaluate(session, candidate, anchor, entryPort, disconnected, flexExit);
             if (!result.Allowed) return result;
             var trial = result.proposal;
             session.layout.tracks.Add(candidate);

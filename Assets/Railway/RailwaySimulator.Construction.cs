@@ -13,7 +13,9 @@ namespace ModelRailway
         TrackView constructionPreview;
         PlacementAssessment dragAssessment;
         string dragState, dragPose;
-        public string ConstructionStatus => !Construction.Active ? (PlaceDisconnected ? "Free placement: all endpoints stay open." : "Click a free endpoint, or Extend [E].") :
+        public string ConstructionStatus => Construction.FlexMode
+            ? Construction.Endpoint.HasValue ? "Aim the flex exit. Q / R turns it. Click or Enter to lay." : "Choose a free level endpoint."
+            : !Construction.Active ? (PlaceDisconnected ? "Free placement: all endpoints stay open." : "Click a free endpoint, or Extend [E].") :
             !Construction.Endpoint.HasValue ? "Choose a free endpoint. Esc exits." : Construction.Selected == null ? "Endpoint selected. Choose a catalogue part." :
             "Entry " + Construction.EntryPort + " / " + (Construction.BranchContinuation ? "branch" : "through") + " continuation. Click or Enter to lay.";
         public void ToggleConstruction()
@@ -32,7 +34,7 @@ namespace ModelRailway
             CancelPlacement(); Construction.Begin(Layout, endpoint); RefreshConstruction(); return true;
         }
         public void EndConstruction()
-        { Construction.Exit(); RemovePreview(constructionPreview); constructionPreview = null; }
+        { Construction.Exit(); RemovePreview(constructionPreview); constructionPreview = null; RenderFlexPreview(null); }
         public void FlipConstruction()
         { if (Construction.Active) { Construction.CycleEntry(); RefreshConstruction(); } }
         public void SetConstructionGrade(TrackGradeMode mode)
@@ -63,6 +65,13 @@ namespace ModelRailway
         void RefreshConstruction()
         {
             var assessment = Construction.Preview(Session);
+            if (Construction.FlexMode)
+            {
+                RemovePreview(constructionPreview); constructionPreview = null;
+                RenderFlexPreview(assessment);
+                return;
+            }
+            RenderFlexPreview(null);
             if (assessment == null) { RemovePreview(constructionPreview); constructionPreview = null; return; }
             if (!constructionPreview || constructionPreview.Model.spec != assessment.preview.spec)
             { RemovePreview(constructionPreview); constructionPreview = View<TrackView>("Construction preview"); constructionPreview.Build(assessment.preview); }

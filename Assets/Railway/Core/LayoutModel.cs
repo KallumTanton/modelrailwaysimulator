@@ -84,23 +84,26 @@ namespace ModelRailway
         public double toeLeadMm, heelOffsetMm;
         public string geometryId = "circular-v1";
         public double branchTailMm;
+        public FlexTrackShape Flex { get; private set; }
         readonly double[] frogDistances={double.NaN,double.NaN};
         public bool IsPoint => handedness != 0;
-        public bool IsCurve => radiusMm > 0 && !IsPoint;
+        public bool IsCurve => Flex != null || radiusMm > 0 && !IsPoint;
         public int SleeperIntervals => Math.Max(2, (int)(LengthMm / 7));
-        public string Category => IsPoint ? "Point" : IsCurve ? "Curve" : "Straight";
+        public string Category => Flex != null ? "Flex" : IsPoint ? "Point" : IsCurve ? "Curve" : "Straight";
         public int RouteCount => IsPoint ? 2 : 1;
         public int EndCount => IsPoint ? 3 : 2;
-        public double LengthMm => IsCurve ? radiusMm * angleDegrees * Math.PI / 180.0 : straightMm;
+        public double LengthMm => Flex?.LengthMm ?? (IsCurve ? radiusMm * angleDegrees * Math.PI / 180.0 : straightMm);
         public TrackDefinition(string id, string label, double straightMm, double radiusMm = 0, double angleDegrees = 0, string scaleId = "oo")
         { this.id = id; this.label = label; this.straightMm = straightMm; this.radiusMm = radiusMm; this.angleDegrees = angleDegrees; this.scaleId = scaleId; }
         public MmPoint Point(double s)
         {
+            if (Flex != null) return Flex.Point(s);
             if (!IsCurve) return new MmPoint(0, s);
             double a = s / radiusMm;
             return new MmPoint(radiusMm * (1 - Math.Cos(a)), radiusMm * Math.Sin(a));
         }
-        public MmPoint Tangent(double s) => IsCurve ? new MmPoint(Math.Sin(s / radiusMm), Math.Cos(s / radiusMm)) : new MmPoint(0, 1);
+        public MmPoint Tangent(double s) => Flex?.Tangent(s) ?? (IsCurve
+            ? new MmPoint(Math.Sin(s / radiusMm), Math.Cos(s / radiusMm)) : new MmPoint(0, 1));
         // Versioned geometry keeps earlier saved footprints intact without changing catalogue parts.
         public double BranchRadiusMm
         {
@@ -133,7 +136,10 @@ namespace ModelRailway
             for(int i=0;i<50;i++){double mid=(lo+hi)/2;var p=RoutePoint(mid,1);var t=RouteTangent(mid,1);if(Math.Abs(p.x)<half*(1+t.z))lo=mid;else hi=mid;}
             double branch=(lo+hi)/2;frogDistances[1]=branch;frogDistances[0]=RoutePoint(branch,1).z;return frogDistances[route];
         }
-        public string Dimensions => IsPoint ? $"{straightMm:0.###} mm / R{radiusMm:0.###} / {angleDegrees:0.###}° exit" : IsCurve ? $"R{radiusMm:0.###} mm / {angleDegrees:0.###}°" : $"{straightMm:0.###} mm";
+        public string Dimensions => Flex != null ? $"{LengthMm:0.###} mm cut" : IsPoint ? $"{straightMm:0.###} mm / R{radiusMm:0.###} / {angleDegrees:0.###}° exit" : IsCurve ? $"R{radiusMm:0.###} mm / {angleDegrees:0.###}°" : $"{straightMm:0.###} mm";
+        internal static TrackDefinition FlexPart(FlexTrackShape shape, string scaleId, string systemId, string catalogueId)
+            => new TrackDefinition(FlexTrackShape.PartId, "Flex Track", 0, scaleId: scaleId)
+            { Flex = shape, geometryId = FlexTrackShape.GeometryId, trackSystemId = systemId, catalogueId = catalogueId };
         public static TrackDefinition Turnout(string id,string label,double length,double radius,double angle,int hand,double tail=0)
         {
             double radians=angle*Math.PI/180;

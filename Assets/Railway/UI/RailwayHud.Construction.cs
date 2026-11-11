@@ -12,6 +12,8 @@ namespace ModelRailway
         RectTransform trackControls;
         RectTransform gradeToolbar;
         TMP_Text gradeReadout;
+        TMP_Text flexHelp;
+        UnityEngine.UI.Button flexButton, flexPlace, flexLeft, flexRight;
         readonly UnityEngine.UI.Button[] gradeButtons = new UnityEngine.UI.Button[5];
         static readonly TrackGradeMode[] GradeModes =
         {
@@ -31,7 +33,8 @@ namespace ModelRailway
             string[] filters={"Straight","Curve","Point"};
             for(int i=0;i<filters.Length;i++)
             {string f=filters[i];filterButtons[f]=Button("Filter "+f,parent,f,14+i*99,70,94,26,()=>SetCatalogueFilter(f)).GetComponent<UnityEngine.UI.Image>();}
-            recentButton=Button("Recent track",parent,"Recent",14,102,292,26,()=>{recentOnly=!recentOnly;RefreshCatalogue();});
+            recentButton=Button("Recent track",parent,"Recent",14,102,125,26,()=>{recentOnly=!recentOnly;RefreshCatalogue();});
+            flexButton=Button("Manual flex track",parent,"Flex track",145,102,161,26,sim.ToggleFlexConstruction);
             foreach(var spec in RailwayCatalogue.Tracks)
             {
                 var button=DragButton(parent,spec.label+"\n<size=12>"+spec.Dimensions+"</size>",0,()=>sim.BeginTrack(spec));
@@ -81,7 +84,29 @@ namespace ModelRailway
                 label.rectTransform.offsetMax = new Vector2(-4, 0);
                 gradeButtons[i] = button;
             }
+            flexHelp = Text("Flex controls help", gradeToolbar, "Aim with the pointer · Shift holds the exit free", 12, 31, 490, 26, 14, Palette.Muted);
+            flexLeft = FlexAction("Turn flex exit left", "Turn left [Q]", 0.55f, 0.70f, () => sim.TurnFlexExit(-1));
+            flexRight = FlexAction("Turn flex exit right", "Turn right [R]", 0.70f, 0.85f, () => sim.TurnFlexExit(1));
+            flexPlace = FlexAction("Place flex track", "Place [Enter]", 0.85f, 1, sim.PlaceConstruction);
             gradeToolbar.gameObject.SetActive(false);
+
+            UnityEngine.UI.Button FlexAction(string name, string text, float from, float to, Action action)
+            {
+                var button = Button(name, gradeToolbar, text, 0, 0, 120, 32, action);
+                var rect = (RectTransform)button.transform;
+                rect.anchorMin = new Vector2(from, 1);
+                rect.anchorMax = new Vector2(to, 1);
+                rect.offsetMin = new Vector2(4, -60);
+                rect.offsetMax = new Vector2(-6, -27);
+                var label = button.GetComponentInChildren<TMP_Text>();
+                label.fontSize = 15;
+                label.alignment = TextAlignmentOptions.Center;
+                label.rectTransform.anchorMin = Vector2.zero;
+                label.rectTransform.anchorMax = Vector2.one;
+                label.rectTransform.offsetMin = new Vector2(4, 0);
+                label.rectTransform.offsetMax = new Vector2(-4, 0);
+                return button;
+            }
         }
         float RefreshGradeToolbar(float left)
         {
@@ -90,6 +115,28 @@ namespace ModelRailway
             if (!visible) return 0;
             gradeToolbar.offsetMin = new Vector2(left, DockHeight);
             gradeToolbar.offsetMax = new Vector2(0, DockHeight + GradeToolbarHeight);
+            bool flexMode = sim.Construction.FlexMode;
+            foreach (var button in gradeButtons) button.gameObject.SetActive(!flexMode);
+            flexHelp.gameObject.SetActive(flexMode);
+            flexLeft.gameObject.SetActive(flexMode);
+            flexRight.gameObject.SetActive(flexMode);
+            flexPlace.gameObject.SetActive(flexMode);
+            if (flexMode)
+            {
+                var flexAssessment = sim.Construction.Assessment;
+                var flex = flexAssessment?.preview?.spec.Flex;
+                bool snapped = sim.Construction.FlexExitSnapped;
+                flexLeft.interactable = flexRight.interactable = sim.Construction.Endpoint.HasValue && !snapped;
+                flexPlace.interactable = flexAssessment?.Allowed == true;
+                flexPlace.image.color = flexPlace.interactable ? Palette.Green : Palette.Panel;
+                string radius = flex == null ? "" : double.IsFinite(flex.TightestRadiusMm)
+                    ? FormattableString.Invariant($"R {flex.TightestRadiusMm:0} mm") : "straight";
+                gradeReadout.text = flex == null ? flexAssessment?.message ?? "Flex track · Choose a free level endpoint" :
+                    FormattableString.Invariant($"Flex cut {flex.LengthMm:0.##} mm  ·  Tightest radius {radius}  ·  {(snapped ? "Exit snapped" : "Free exit")}");
+                gradeReadout.color = flexAssessment?.Allowed == false ? Palette.Fault : Palette.Paper;
+                return GradeToolbarHeight;
+            }
+            gradeReadout.color = Palette.Paper;
             bool plain = sim.Construction.Selected?.IsPoint != true;
             for (int i = 0; i < GradeModes.Length; i++)
             {
@@ -128,7 +175,8 @@ namespace ModelRailway
             constructionHelp.text=sim.ConstructionStatus;
             extendButton.GetComponentInChildren<TMP_Text>().text=sim.Construction.Active?"Exit construction [Esc / E]":"Extend from endpoint [E]";
             freeButton.GetComponentInChildren<TMP_Text>().text=sim.PlaceDisconnected?"Disconnected placement [G]":"Connections on [G]";
-            entryButton.interactable=branchButton.interactable=sim.Construction.Active;
+            entryButton.interactable=branchButton.interactable=sim.Construction.Active && !sim.Construction.FlexMode;
+            flexButton.image.color = sim.Construction.FlexMode ? Palette.Green : Palette.Panel;
             elevateButton.interactable = !sim.Construction.Active && !sim.HasPlacement && !sim.LiftActive &&
                 !sim.PlanningMode && sim.LiftSelectionError == null;
             branchButton.GetComponentInChildren<TMP_Text>().text=sim.Construction.BranchContinuation?"Through [C]":"Branch [C]";

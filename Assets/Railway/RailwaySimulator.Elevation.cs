@@ -19,7 +19,7 @@ namespace ModelRailway
 
         void PresentElevationSupports(LayoutModel model, string previewId = null)
         {
-            if (ViewMode != 0 || !model.tracks.Any(t => t.CanGrade && TrackElevation.IsElevated(t)))
+            if (ViewMode != 0 || !model.tracks.Any(t => (t.CanGrade || t.spec.Flex != null) && TrackElevation.IsElevated(t)))
             {
                 if (supportRoot && supportRoot.activeSelf) supportRoot.SetActive(false);
                 return;

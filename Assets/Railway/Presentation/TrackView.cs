@@ -11,6 +11,7 @@ namespace ModelRailway
         GameObject fittingRoot;
         double[] renderedAdjustments;
         TrackGradeProfile renderedGrade;
+        TrackDefinition renderedSpec;
         readonly List<(Renderer renderer,int route,int side,double distance,float height)> conduction=new();
         readonly List<LineRenderer> centres=new List<LineRenderer>();
         readonly List<GameObject> pulses=new List<GameObject>();
@@ -23,6 +24,7 @@ namespace ModelRailway
         {
             Model=model;var spec=model.spec;double gauge=RailwayCatalogue.Scale(spec.scaleId).gaugeMm;
             renderedGrade=model.GradeProfile;
+            renderedSpec=model.spec;
             physical=new GameObject("Sleepers and rails");physical.transform.SetParent(transform,false);
             abstractRoot=new GameObject("Abstract track");abstractRoot.transform.SetParent(transform,false);
             pickRoot=new GameObject("Track pick areas");pickRoot.transform.SetParent(transform,false);
@@ -87,7 +89,7 @@ namespace ModelRailway
         public void Rebind(TrackModel model){Model=model;RefreshPose();}
         public void RefreshPose()
         {
-            if (renderedGrade != Model.GradeProfile)
+            if (renderedSpec != Model.spec || renderedGrade != Model.GradeProfile)
             {
                 foreach (var root in new[] { physical, abstractRoot, pickRoot })
                 {

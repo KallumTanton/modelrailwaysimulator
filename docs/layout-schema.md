@@ -1,6 +1,6 @@
 # Layout schema and construction reports
 
-The writer emits **version 10**. Versions 1–9 remain readable. Root `units` is `mm`, `room` is `garage`; width/depth are finite and within the garage limits. Board thickness remains 12 mm and leg height 1000 mm. Every authoritative numeric geometry value is a double written with invariant-culture round-trip (`R`) formatting. Rotations are radians unless a field explicitly says degrees. No rendered transform is serialized.
+The writer emits **version 11**. Versions 1–10 remain readable. Root `units` is `mm`, `room` is `garage`; width/depth are finite and within the garage limits. Board thickness remains 12 mm and leg height 1000 mm. Every authoritative numeric geometry value is a double written with invariant-culture round-trip (`R`) formatting. Rotations are radians unless a field explicitly says degrees. No rendered transform is serialized.
 
 Track, electrical, stock, coupling and fitting schemas retain their previous fields and validation. Versions 1–4 receive zero fitting adjustments and default fitting settings. Version 5 adds fitting profiles and reciprocal adjustments; version 6 adds planning; version 7 adds scenery. Loading never refits track. Existing legacy turnout geometry remains loadable.
 
@@ -17,6 +17,12 @@ Track cursors measure developed 3D distance. Rail positions, wheelsets, and endp
 Joins require matching 3D positions and opposing outward tangents. Existing fitting adjustments are preserved. The planar fitting solver leaves graded circuits alone, so new joins in those circuits require exact alignment.
 
 The optional `supportSleeperInterval` is 30 on shallow runs and defaults to 24 when absent. Supports are derived from the sleeper stations and links when the layout loads. See [graded construction](construction-experience.md#graded-construction) for the placement rules.
+
+## Flex track (version 11)
+
+Flex records use `specId: flex` and `geometryId: flex-cubic-v1`. The `flex` object stores `startHandleMm`, `exitControlXMm`, `exitControlZMm`, `endXMm`, and `endZMm` in the local start tangent frame. The four Bézier control points are the local origin, `(0, startHandleMm)`, the exit control, and the end. The reader reconstructs the same curve, validates cut length and curvature, and restores both reciprocal links. The geometry stays level at `yMm`.
+
+Construction CSV includes the cut length in `length_mm`, the developed length including any joint extensions in `fitted_route0_length_mm`, and the five flex control coordinates in separate columns. `flex_minimum_radius_mm` is blank for a straight. The planning report groups flex pieces by cut length.
 
 ## Scenery (version 8)
 

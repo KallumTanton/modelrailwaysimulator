@@ -98,6 +98,7 @@ namespace ModelRailway
                 bool typing=hud!=null&&hud.InputFocused;
                 if(!typing)
                 {
+                    if (!ui && Construction.FlexMode) UpdateFlexPointer(!keyboard.shiftKey.isPressed);
                     bool ctrl=keyboard.ctrlKey.isPressed;
                     if(ctrl&&keyboard[keys.undo].wasPressedThisFrame){if(keyboard.shiftKey.isPressed)Redo();else Undo();}
                     else if(ctrl&&keyboard[keys.redo].wasPressedThisFrame)Redo();
@@ -129,8 +130,9 @@ namespace ModelRailway
                         if(keyboard[keys.toggleRamp].wasPressedThisFrame)ToggleSelectedSwitches();
                         if(keyboard[keys.topView].wasPressedThisFrame)ToggleTopView();
                         if(keyboard[keys.resetView].wasPressedThisFrame)ResetCamera();
-                        double degrees=(keyboard[keys.rotateRight].wasPressedThisFrame?22.5:0)-(keyboard[keys.rotateLeft].wasPressedThisFrame?22.5:0);
-                        rotationRadians+=degrees*Math.PI/180;
+                        int turn=(keyboard[keys.rotateRight].wasPressedThisFrame?1:0)-(keyboard[keys.rotateLeft].wasPressedThisFrame?1:0);
+                        if (Construction.FlexMode) { if (turn != 0) TurnFlexExit(turn); }
+                        else rotationRadians+=turn*22.5*Math.PI/180;
                         if(heldStock!=null&&keyboard[keys.reverseLoco].wasPressedThisFrame)reverseStock=!reverseStock;
                     }
                 }
@@ -140,6 +142,8 @@ namespace ModelRailway
                 if(!HasPlacement&&mouse.leftButton.wasPressedThisFrame&&!ui&&!typing)
                 {
                     if(PlanningMode)PlanningClick();
+                    else if(Construction.FlexMode && Construction.Endpoint.HasValue)
+                    { UpdateFlexPointer(!keyboard.shiftKey.isPressed); PlaceConstruction(); }
                     else if(Construction.Active){if(!PickFreeEndpoint())PlaceConstruction();}
                     else if(connecting||keyboard.ctrlKey.isPressed||!hud.TrackTabOpen||!PickFreeEndpoint())Pick(keyboard.ctrlKey.isPressed);
                 }

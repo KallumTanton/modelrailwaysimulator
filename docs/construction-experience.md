@@ -42,6 +42,12 @@ Select a level straight or curve. Ctrl-click to add pieces that join it and shar
 
 Move trains clear of the selection and its approaches before applying. The preview rejects an edit if either approach is too short or a crossing would lose clearance. Feeders stay on the same tracks, and ramps and measurement anchors keep their positions along the layout plan. Apply commits the entire preview in one undo step. Escape cancels it.
 
+## Manual flex track
+
+Choose **Flex track** in the Track panel and click a free level endpoint. Move the pointer to shape the piece. **Q / R** turn a free exit in 5° steps. Aim at a compatible free endpoint at the same height to match its position and direction, or hold **Shift** to keep the exit free. Click the board or press **Enter** to lay the preview. A free exit becomes the start of the next piece. A joined exit ends the run.
+
+The toolbar shows the cut length and tightest radius. The prototype accepts cuts from 38 to 900 mm and a minimum radius of 371 mm. It checks board bounds and clearance before placing the whole piece as one undo entry. Raised level pieces inherit the start height and support spacing. The curve is saved per piece so its shape and cut length survive reload and export.
+
 ## Verification
 
 Unity 6000.6.6f1, Unity CLI 1.0.0-beta.17. All seven suites pass: 583 original, 251 editing/coupling, 617 turnout, 610 template, 128 conduction, 290 fitting and **1,313 construction assertions; 3,792 total**.

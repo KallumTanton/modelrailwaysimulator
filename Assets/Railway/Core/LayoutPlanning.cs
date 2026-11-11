@@ -80,7 +80,15 @@ namespace ModelRailway
         public static string Csv(LayoutModel layout)
         {
             var b=new StringBuilder("kind,id,quantity,nominal_length_mm_per_piece_or_summary_total,mean_fitted_through_length_mm,mean_fitted_branch_length_mm,radius_or_gauge_mm,turnout_type,total_fitting_adjustment_mm\n");
-            foreach(var g in layout.tracks.GroupBy(t=>t.spec.id)) { var t=g.First(); b.Append("track,").Append(Q(g.Key)).Append(',').Append(g.Count()).Append(',').Append(N(t.spec.LengthMm)).Append(',').Append(N(g.Sum(x=>x.RouteLength(0))/g.Count())).Append(',').Append(N(t.spec.IsPoint?g.Sum(x=>x.RouteLength(1))/g.Count():0)).Append(',').Append(N(t.spec.radiusMm)).Append(',').Append(Q(t.spec.IsPoint?t.spec.label:"")).Append(',').Append(N(g.Sum(x=>x.jointAdjustmentsMm.Sum())/2)).Append('\n'); }
+            foreach(var g in layout.tracks.GroupBy(t => (t.spec.id, Cut: t.spec.Flex == null ? 0 : t.spec.LengthMm)))
+            {
+                var t = g.First();
+                b.Append("track,").Append(Q(g.Key.id)).Append(',').Append(g.Count()).Append(',').Append(N(t.spec.LengthMm))
+                    .Append(',').Append(N(g.Average(x => x.RouteLength(0))))
+                    .Append(',').Append(N(t.spec.IsPoint ? g.Average(x => x.RouteLength(1)) : 0))
+                    .Append(',').Append(N(t.spec.radiusMm)).Append(',').Append(Q(t.spec.IsPoint ? t.spec.label : ""))
+                    .Append(',').Append(N(g.Sum(x => x.jointAdjustmentsMm.Sum()) / 2)).Append('\n');
+            }
             foreach(var g in layout.tracks.GroupBy(t=>t.spec.scaleId))b.Append("scale_gauge,").Append(Q(g.Key)).Append(',').Append(g.Count()).Append(",,,,").Append(N(RailwayCatalogue.Scale(g.Key).gaugeMm)).Append(",,\n");
             b.Append("board,width,1,").Append(N(layout.widthMm)).Append(",,,,,\nboard,depth,1,").Append(N(layout.depthMm)).Append(",,,,,\n");
             double nominal=layout.tracks.Sum(t=>t.spec.LengthMm);

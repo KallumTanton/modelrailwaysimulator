@@ -23,7 +23,7 @@ namespace ModelRailway
     }
     public static partial class LayoutPersistence
     {
-        const int Version = 10;
+        const int Version = 11;
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         static string N(double value)
         {
@@ -53,6 +53,10 @@ namespace ModelRailway
                  .Append(",\"straightMm\":").Append(N(t.spec.straightMm)).Append(",\"radiusMm\":").Append(N(t.spec.radiusMm))
                  .Append(",\"angleDegrees\":").Append(N(t.spec.angleDegrees)).Append(",\"xMm\":").Append(N(t.origin.x))
                  .Append(",\"yMm\":").Append(N(t.elevationMm)).Append(",\"zMm\":").Append(N(t.origin.z)).Append(",\"yawRadians\":").Append(N(t.yawRadians));
+                if (t.spec.Flex is FlexTrackShape flex)
+                    b.Append(",\"flex\":{\"startHandleMm\":").Append(N(flex.StartHandleMm))
+                     .Append(",\"exitControlXMm\":").Append(N(flex.ExitControl.x)).Append(",\"exitControlZMm\":").Append(N(flex.ExitControl.z))
+                     .Append(",\"endXMm\":").Append(N(flex.End.x)).Append(",\"endZMm\":").Append(N(flex.End.z)).Append('}');
                 if (t.GradeProfile is TrackGradeProfile grade)
                     b.Append(",\"grade\":{\"riseMm\":").Append(N(grade.RiseMm)).Append(",\"startGrade\":")
                      .Append(N(grade.StartGrade)).Append(",\"endGrade\":").Append(N(grade.EndGrade)).Append('}');
@@ -148,7 +152,8 @@ namespace ModelRailway
         public class Document { public FittingSettingsRecord fitting; public int version; public string units, room; public double widthMm, depthMm, boardThicknessMm, legHeightMm; public TrackRecord[] tracks; public ControllerRecord[] controllers; public LocoRecord[] locomotives, wagons; public RampRecord[] ramps; public ScenicRecord[] scenics; public CouplingRecord[] couplings; public MeasurementRecord[] measurements; public DiagnosticRecord diagnostics; }
         public class MeasurementRecord { public string id,label,aTrack,bTrack,aKind,bKind; public int aRoute,bRoute,aEndpoint,bEndpoint; public double aDistanceMm,bDistanceMm,aXmm,aZmm,bXmm,bZmm; }
         public class DiagnosticRecord { public double trackThresholdMm,edgeThresholdMm; }
-        public class TrackRecord { public GradeRecord grade; public TrackFittingProfile fittingOverride; public double[] jointAdjustmentsMm; public string trackSystemId, catalogueId; public string id, specId, scaleId, link0, link1,link2,frogType,geometryId; public double gaugeMm, straightMm, radiusMm, angleDegrees, xMm, yMm, zMm, yawRadians,toeLeadMm,heelOffsetMm,branchTailMm; public int end0, end1,end2,hand,selectedRoute,supportSleeperInterval; }
+        public class TrackRecord { public FlexRecord flex; public GradeRecord grade; public TrackFittingProfile fittingOverride; public double[] jointAdjustmentsMm; public string trackSystemId, catalogueId; public string id, specId, scaleId, link0, link1,link2,frogType,geometryId; public double gaugeMm, straightMm, radiusMm, angleDegrees, xMm, yMm, zMm, yawRadians,toeLeadMm,heelOffsetMm,branchTailMm; public int end0, end1,end2,hand,selectedRoute,supportSleeperInterval; }
+        public class FlexRecord { public double startHandleMm, exitControlXMm, exitControlZMm, endXMm, endZMm; }
         public class GradeRecord { public double riseMm, startGrade, endGrade; }
         public class ControllerRecord { public string id, feeder; public double xMm, zMm, throttle; public int polarity, direction; }
         public class LocoRecord { public string id, kind, scaleId, track; public double distanceMm,speedMmPerSecond; public int forward,route; public BogieRecord[] bogies; }
@@ -176,6 +181,17 @@ namespace ModelRailway
             foreach (var r in d.tracks)
             {
                 var spec = RailwayCatalogue.Track(r.specId) ?? RailwayCatalogue.LegacyTrack(r.specId);
+                if (r.specId == FlexTrackShape.PartId)
+                {
+                    Require(d.version >= 11 && r.flex != null && RailwayCatalogue.Scale(r.scaleId) != null &&
+                        r.yMm >= -TrackFitting.GeometryToleranceMm && r.yMm <= TrackElevation.MaximumSupportHeightMm &&
+                        !string.IsNullOrWhiteSpace(r.trackSystemId) && !string.IsNullOrWhiteSpace(r.catalogueId), "Invalid flex track metadata.");
+                    var f = r.flex;
+                    var shape = FlexTrackShape.Create(f.startHandleMm, new MmPoint(f.exitControlXMm, f.exitControlZMm), new MmPoint(f.endXMm, f.endZMm));
+                    Require(shape != null && shape.PlacementError == null, "Invalid flex track shape.");
+                    spec = TrackDefinition.FlexPart(shape, r.scaleId, r.trackSystemId, r.catalogueId);
+                }
+                else Require(r.flex == null, "Catalogue track cannot contain flex geometry.");
                 Require(spec != null && r.scaleId == spec.scaleId && r.gaugeMm == RailwayCatalogue.Scale(r.scaleId).gaugeMm, "Unknown or incompatible track definition.");
                 Require(r.straightMm == spec.straightMm && r.radiusMm == spec.radiusMm && r.angleDegrees == spec.angleDegrees, "Authored geometry does not match catalogue.");
                 Require(!spec.IsPoint||d.version>=3,"Turnouts require version-three layout metadata.");
@@ -189,7 +205,7 @@ namespace ModelRailway
                     Require(t.CanGrade && t.TrySetGrade(r.grade.riseMm, r.grade.startGrade, r.grade.endGrade), "Invalid track grade.");
                 if (d.version >= 10 && r.supportSleeperInterval != 0)
                 {
-                    Require(t.CanGrade && (r.supportSleeperInterval == TrackElevation.NormalSleeperInterval ||
+                    Require((t.CanGrade || spec.Flex != null) && (r.supportSleeperInterval == TrackElevation.NormalSleeperInterval ||
                         r.supportSleeperInterval == TrackElevation.ShallowSleeperInterval), "Invalid support spacing.");
                     t.SupportSleeperInterval = r.supportSleeperInterval;
                 }
@@ -275,7 +291,7 @@ namespace ModelRailway
         }
         public static string ConstructionCsv(LayoutModel layout)
         {
-            var b = new StringBuilder("id,spec,scale,gauge_mm,length_mm,radius_mm,angle_deg,origin_x_mm,origin_y_mm,origin_z_mm,yaw_rad,end0_x_mm,end0_y_mm,end0_z_mm,end1_x_mm,end1_y_mm,end1_z_mm,link0,link0_end,link1,link1_end,type,hand,selected_route,toe_lead_mm,heel_offset_mm,branch_curve_radius_mm,branch_length_mm,end2_x_mm,end2_y_mm,end2_z_mm,link2,link2_end,frog_type,geometry_id,branch_tail_mm,joint0_adjustment_mm,joint1_adjustment_mm,joint2_adjustment_mm,fitted_route0_length_mm,fitted_route1_length_mm,fitting_profile,joint_limit_mm,circuit_limit_mm\n");
+            var b = new StringBuilder("id,spec,scale,gauge_mm,length_mm,radius_mm,angle_deg,origin_x_mm,origin_y_mm,origin_z_mm,yaw_rad,end0_x_mm,end0_y_mm,end0_z_mm,end1_x_mm,end1_y_mm,end1_z_mm,link0,link0_end,link1,link1_end,type,hand,selected_route,toe_lead_mm,heel_offset_mm,branch_curve_radius_mm,branch_length_mm,end2_x_mm,end2_y_mm,end2_z_mm,link2,link2_end,frog_type,geometry_id,branch_tail_mm,joint0_adjustment_mm,joint1_adjustment_mm,joint2_adjustment_mm,fitted_route0_length_mm,fitted_route1_length_mm,fitting_profile,joint_limit_mm,circuit_limit_mm,flex_start_handle_mm,flex_exit_control_x_mm,flex_exit_control_z_mm,flex_end_x_mm,flex_end_z_mm,flex_minimum_radius_mm\n");
             foreach (var t in layout.tracks)
             {
                 var a = t.End(0).Position3D; var z = t.End(1).Position3D;
@@ -283,7 +299,12 @@ namespace ModelRailway
                     N(t.spec.angleDegrees), N(t.origin.x), N(t.elevationMm), N(t.origin.z), N(t.yawRadians), N(a.xMm), N(a.yMm), N(a.zMm), N(z.xMm), N(z.yMm), N(z.zMm),
                     t.links[0]?.track.id ?? "", t.links[0]?.end.ToString() ?? "", t.links[1]?.track.id ?? "", t.links[1]?.end.ToString() ?? "",
                     t.spec.Category,t.spec.handedness,t.selectedRoute,N(t.spec.toeLeadMm),N(t.spec.heelOffsetMm),t.spec.IsPoint?N(t.spec.BranchRadiusMm):"",t.spec.IsPoint?N(t.spec.RouteLength(1)):"",
-                    t.spec.IsPoint?N(t.End(2).Position3D.xMm):"",t.spec.IsPoint?N(t.End(2).Position3D.yMm):"",t.spec.IsPoint?N(t.End(2).Position3D.zMm):"",t.spec.IsPoint?t.links[2]?.track.id??"":"",t.spec.IsPoint?t.links[2]?.end.ToString()??"":"",t.spec.IsPoint?"insulated":"none",t.spec.geometryId,N(t.spec.branchTailMm),N(t.jointAdjustmentsMm[0]),N(t.jointAdjustmentsMm[1]),t.spec.IsPoint?N(t.jointAdjustmentsMm[2]):"",N(t.RouteLength(0)),t.spec.IsPoint?N(t.RouteLength(1)):"",("\""+layout.fitting.Resolve(t).id.Replace("\"","\"\"")+"\""),N(layout.fitting.Resolve(t).longitudinalAdjustmentPerJointMm),N(layout.fitting.Resolve(t).maximumCircuitAdjustmentMm)).Append('\n');
+                    t.spec.IsPoint?N(t.End(2).Position3D.xMm):"",t.spec.IsPoint?N(t.End(2).Position3D.yMm):"",t.spec.IsPoint?N(t.End(2).Position3D.zMm):"",t.spec.IsPoint?t.links[2]?.track.id??"":"",t.spec.IsPoint?t.links[2]?.end.ToString()??"":"",t.spec.IsPoint?"insulated":"none",t.spec.geometryId,N(t.spec.branchTailMm),N(t.jointAdjustmentsMm[0]),N(t.jointAdjustmentsMm[1]),t.spec.IsPoint?N(t.jointAdjustmentsMm[2]):"",N(t.RouteLength(0)),t.spec.IsPoint?N(t.RouteLength(1)):"",("\""+layout.fitting.Resolve(t).id.Replace("\"","\"\"")+"\""),N(layout.fitting.Resolve(t).longitudinalAdjustmentPerJointMm),N(layout.fitting.Resolve(t).maximumCircuitAdjustmentMm));
+                if (t.spec.Flex is FlexTrackShape flex)
+                    b.Append(',').AppendJoin(",", N(flex.StartHandleMm), N(flex.ExitControl.x), N(flex.ExitControl.z),
+                        N(flex.End.x), N(flex.End.z), double.IsFinite(flex.TightestRadiusMm) ? N(flex.TightestRadiusMm) : "");
+                else b.Append(",,,,,,");
+                b.Append('\n');
             }
             return b.ToString();
         }

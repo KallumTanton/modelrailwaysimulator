@@ -165,11 +165,112 @@ namespace ModelRailway.Editor
             session.locomotives.Add(new LocomotiveModel { placed = true, cursor = new TrackCursor(layout.tracks[2], 84, 1) });
             Check(TrackLift.Evaluate(session, ids, 5, false).Message.Contains("rolling stock"), "reject occupied approaches");
         }
+        static void VerifyFlex()
+        {
+            var session = new LayoutSession();
+            session.layout.depthMm = 2200;
+            var spec = RailwayCatalogue.Track("s335");
+            var start = new TrackModel(spec, new MmPoint(0, -335));
+            session.layout.tracks.Add(start);
+            var construction = new ConstructionCoordinator();
+            var history = new LayoutHistory();
+            Check(construction.Begin(session.layout, new EndpointReference(start.id, 1)), "start flex from a free port");
+            construction.SelectFlex();
+            construction.AimFlex(new MmPoint(80, 80), false);
+            string before = LayoutPersistence.Serialize(session);
+            Check(construction.Preview(session)?.preview?.spec.Flex?.TightestRadiusMm < FlexTrackShape.MinimumRadiusMm &&
+                construction.Place(session, history)?.Allowed == false && history.UndoCount == 0, "tight flex is rejected");
+            var end = new MmPoint(130, 420);
+            construction.AimFlex(end, false);
+            var free = construction.Preview(session);
+            Check(free.Allowed, "manual curved flex can end free");
+            construction.TurnFlexExit(1);
+            var turned = construction.Preview(session);
+            Check(turned.Allowed && (turned.preview.End(1).Outward - free.preview.End(1).Outward).Length > 0.05,
+                "manual exit can be turned");
+            Check(LayoutPersistence.Serialize(session) == before, "flex preview leaves live geometry unchanged");
+            var obstruction = new TrackModel(RailwayCatalogue.Track("s168"), new MmPoint(-40, 210), Math.PI / 2);
+            session.layout.tracks.Add(obstruction);
+            Check(!construction.Preview(session).Allowed, "flex cannot cross level track");
+            session.layout.tracks.Remove(obstruction);
+            var target = new TrackModel(spec, end, 2 * Math.Atan2(end.x, end.z));
+            session.layout.tracks.Add(target);
+            construction.AimFlex(end);
+            var placement = construction.Place(session, history);
+            Check(placement.Allowed && placement.connections.Count == 2 && history.UndoCount == 1, "both exact joins commit together");
+            var flex = placement.preview;
+            Check(flex.links[0]?.track == start && flex.links[1]?.track == target && !construction.Endpoint.HasValue, "closing flex connects and stops continuation");
+            Near((flex.End(1).Position3D - target.End(0).Position3D).Length, 0, "flex ends close exactly");
+            Near((flex.End(1).Outward3D + target.End(0).Outward3D).Length, 0, "flex exit matches tangent");
+            string saved = LayoutPersistence.Serialize(session);
+            Check(LayoutPersistence.Serialize(LayoutPersistence.Deserialize(saved)) == saved, "flex controls and cut length round trip");
+            Check(LayoutPersistence.Deserialize(history.Undo()).layout.tracks.Count == 2 && history.Redo() == saved, "flex undo and redo are one transaction");
+            Check(LayoutPersistence.ConstructionCsv(session.layout).Contains(flex.spec.LengthMm.ToString("R", System.Globalization.CultureInfo.InvariantCulture)),
+                "construction CSV includes exact cut length");
+
+            var loco = new LocomotiveModel { placed = true, cursor = new TrackCursor(start, 250, 1) };
+            var wagon = new WagonModel { placed = true };
+            Check(loco.cursor.Offset(-(loco.CouplingSpanMm + wagon.CouplingSpanMm) / 2, out wagon.cursor), "wagon fits the lead");
+            session.locomotives.Add(loco); session.wagons.Add(wagon);
+            Check(CouplingSystem.TryCouple(session, loco, 0, wagon, 1), "couple flex test train");
+            var controller = new ControllerModel { feeder = start, direction = TravelDirection.Right, throttle = 1 };
+            session.controllers.Add(controller);
+            var dc = new AnalogueDcSystem(); var coupling = new CouplingSystem();
+            dc.Solve(session.layout, session.controllers, session.locomotives);
+            for (int i = 0; i < 1800; i++) coupling.Tick(session, 0.01);
+            Check(loco.cursor.track == target && wagon.cursor.track == target && session.couplings.Count == 1, "powered consist crosses flex");
+            controller.direction = TravelDirection.Left;
+            dc.Solve(session.layout, session.controllers, session.locomotives);
+            for (int i = 0; i < 1800; i++) coupling.Tick(session, 0.01);
+            Check(loco.cursor.track == start && wagon.cursor.track == start && session.couplings.Count == 1, "consist returns through flex in reverse");
+
+            var raised = new LayoutSession();
+            var pierLead = new TrackModel(spec, new MmPoint(0, -335)) { elevationMm = 40 };
+            raised.layout.tracks.Add(pierLead);
+            construction.Exit();
+            construction.Begin(raised.layout, new EndpointReference(pierLead.id, 1));
+            construction.SelectFlex();
+            construction.AimFlex(end, false);
+            var upper = construction.Place(raised, new LayoutHistory());
+            Check(upper.Allowed && upper.preview.elevationMm == 40 &&
+                TrackElevation.Supports(raised.layout).Any(s => s.trackId == upper.preview.id), "level raised flex carries supports");
+            var v10 = LayoutPersistence.Serialize(new LayoutSession()).Replace("\"version\":11", "\"version\":10");
+            Check(LayoutPersistence.Deserialize(v10).layout.tracks.Count == 0, "version 10 remains readable");
+        }
+
+        static void VerifyFlexAtTurnoutHeel()
+        {
+            var session = new LayoutSession();
+            session.layout.depthMm = 2200;
+            var turnout = new TrackModel(RailwayCatalogue.Track("p-small-v2-l"), default, Math.PI / 2);
+            var curve = RailwayCatalogue.Track("r2-45");
+            double yaw = 5 * Math.PI / 4;
+            var through = new TrackModel(curve, turnout.End(1).Position - curve.EndPoint(1).Rotate(yaw), yaw);
+            turnout.links[1] = through.End(1);
+            through.links[1] = turnout.End(1);
+            var branch = turnout.End(2);
+            var lead = new TrackModel(RailwayCatalogue.Track("s335"),
+                branch.Position + new MmPoint(248.65173141983757, 347.6894570579916));
+            session.layout.tracks.AddRange(new[] { turnout, through, lead });
+            var c = new ConstructionCoordinator();
+            c.Begin(session.layout, new EndpointReference(turnout.id, 2));
+            c.SelectFlex();
+            c.AimFlex(lead.End(0).Position);
+            Check(c.Preview(session).message.Contains("too tight"), "the original angled gap is too tight");
+            lead.origin.x -= 16.3;
+            c.AimFlex(lead.End(0).Position);
+            var result = c.Place(session, new LayoutHistory());
+            Check(result.Allowed && result.connections.Count == 2,
+                "flex can leave a turnout heel beside the other heel's continuation");
+        }
+
         public static string RunAll()
         {
             assertions=0;
             VerifyElevationConstruction();
             VerifyLift();
+            VerifyFlex();
+            VerifyFlexAtTurnoutHeel();
             // Every source and target port, including end-for-end curves and both point hands.
             foreach(string targetId in new[]{"s335","p-small-v2-r","p-large-v2-l"})
             foreach(string sourceId in new[]{"s168","r4-22","p-small-v2-l","p-large-v2-r"})

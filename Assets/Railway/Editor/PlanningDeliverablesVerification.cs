@@ -47,7 +47,7 @@ namespace ModelRailway.Editor
             basic.layout.measurements.Add(basic.layout.measurements[0]);Reject(LayoutPersistence.Serialize(basic),"Duplicate measurement ID rejected");basic.layout.measurements.RemoveAt(1);
             basic.layout.measurements[0].label=new string('x',513);Reject(LayoutPersistence.Serialize(basic),"Oversized label rejected");basic.layout.measurements[0].label="Precision, \"quoted\"\nrow";
             foreach(int version in new[]{6,7}) {
-                string legacy=json.Replace("\"version\":10","\"version\":"+version).Replace("\"aTrack\":\"anchor-track\"","\"aTrack\":\"missing\"");
+                string legacy=json.Replace("\"version\":11","\"version\":"+version).Replace("\"aTrack\":\"anchor-track\"","\"aTrack\":\"missing\"");
                 var loaded=LayoutPersistence.Deserialize(legacy);Check(loaded.layout.measurements[0].a.trackId==null&&loaded.layout.measurements[0].a.point.x==0,"Legacy missing track detaches to stored fallback");
             }
             var scene=new ScenicModel("platform-straight");basic.scenics.Add(scene);track.origin=new MmPoint(60,-100);

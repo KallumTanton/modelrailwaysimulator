@@ -28,6 +28,12 @@ namespace ModelRailway
         public bool BranchContinuation { get; private set; }
         public PlacementAssessment Assessment { get; private set; }
         public TrackModel Candidate { get; private set; }
+        public bool FlexMode { get; private set; }
+        public bool FlexExitSnapped => flexExit.HasValue;
+        MmPoint? flexAim;
+        EndpointReference? flexExit;
+        double flexExitAdjustment;
+        bool flexSnap = true;
         public readonly TrackCatalogueSelection Catalogue = new TrackCatalogueSelection();
         string lastPointId, cachedState;
         public TrackGradeMode GradeMode { get; private set; }
@@ -37,24 +43,44 @@ namespace ModelRailway
             var end = endpoint.Resolve(layout);
             if (!end.HasValue || end.Value.track.links[end.Value.end].HasValue) return false;
             Active = true; Endpoint = endpoint; lastPointId = null; BranchContinuation = false;
-            GradeMode = TrackGradeMode.Level; ResetPreview(); return true;
+            GradeMode = TrackGradeMode.Level; ResetFlex(); ResetPreview(); return true;
         }
-        public void Exit() { Active = false; Endpoint = null; lastPointId = null; ResetPreview(); }
+        public void Exit() { Active = false; FlexMode = false; Endpoint = null; lastPointId = null; ResetFlex(); ResetPreview(); }
         public void Select(TrackDefinition spec)
         {
+            FlexMode = false;
             Selected = spec; EntryPort = 0; BranchContinuation = false;
             if (spec.IsPoint) GradeMode = TrackGradeMode.Level;
             ResetPreview();
         }
         public void SetGradeMode(TrackGradeMode mode)
         {
-            if (!Active || Selected?.IsPoint == true || GradeMode == mode) return;
+            if (!Active || FlexMode || Selected?.IsPoint == true || GradeMode == mode) return;
             GradeMode = mode;
             ResetPreview();
         }
-        public void CycleEntry() { if (Selected == null) return; EntryPort = (EntryPort + 1) % Selected.EndCount; ResetPreview(); }
+        public void CycleEntry() { if (FlexMode || Selected == null) return; EntryPort = (EntryPort + 1) % Selected.EndCount; ResetPreview(); }
+        public void SelectFlex()
+        {
+            if (!Active) return;
+            FlexMode = true; Selected = null; EntryPort = 0; BranchContinuation = false;
+            ResetFlex(); ResetPreview();
+        }
+        void ResetFlex() { flexAim = null; flexExit = null; flexExitAdjustment = 0; }
+        public void AimFlex(MmPoint point, bool snap = true)
+        {
+            if (!FlexMode || flexAim.HasValue && (point - flexAim.Value).Length < 1e-6 && flexSnap == snap) return;
+            flexAim = point; flexSnap = snap; ResetPreview();
+        }
+        public void TurnFlexExit(int direction)
+        {
+            if (!FlexMode || FlexExitSnapped || direction == 0) return;
+            flexExitAdjustment = Math.Clamp(flexExitAdjustment + Math.Sign(direction) * Math.PI / 36, -Math.PI / 2, Math.PI / 2);
+            ResetPreview();
+        }
         public bool ToggleContinuation(LayoutModel layout)
         {
+            if (FlexMode) return false;
             var point = layout.tracks.Find(t => t.id == lastPointId);
             if (point != null && point.spec.IsPoint)
             {
@@ -73,12 +99,20 @@ namespace ModelRailway
         void ResetPreview() { Candidate = null; Assessment = null; cachedState = null; }
         public PlacementAssessment Preview(LayoutSession session)
         {
-            if (!Active || !Endpoint.HasValue || Selected == null) return Assessment = null;
+            if (!Active || !Endpoint.HasValue || (!FlexMode && Selected == null)) return Assessment = null;
             var target = Endpoint.Value.Resolve(session.layout);
             if (!target.HasValue || target.Value.track.links[target.Value.end].HasValue)
             { Endpoint = null; ResetPreview(); return null; }
             string state = LayoutPersistence.Serialize(session);
             if (Assessment != null && state == cachedState) return Assessment;
+            if (FlexMode)
+            {
+                if (!flexAim.HasValue) return Assessment = null;
+                Assessment = FlexPlacement.Preview(session, Endpoint.Value, flexAim.Value, flexExitAdjustment, flexSnap, out flexExit);
+                Candidate = Assessment.preview;
+                cachedState = state;
+                return Assessment;
+            }
             Candidate ??= new TrackModel(Selected, default);
             var local = Selected.EndOutward(EntryPort); var desired = target.Value.Outward * -1;
             Candidate.yawRadians = Math.Atan2(desired.x, desired.z) - Math.Atan2(local.x, local.z);
@@ -94,13 +128,14 @@ namespace ModelRailway
         {
             var preview = Preview(session); if (preview == null || !preview.Allowed) return preview;
             string before = LayoutPersistence.Serialize(session);
-            var placed = Candidate; var result = PlacementValidation.Commit(session, placed, Endpoint, EntryPort);
+            var placed = Candidate; var result = PlacementValidation.Commit(session, placed, Endpoint, EntryPort, flexExit: FlexMode ? flexExit : null);
             if (!result.Allowed) { Assessment = result; return result; }
-            history.Record("Lay " + placed.spec.label, before, LayoutPersistence.Serialize(session)); Catalogue.Used(placed.spec);
+            history.Record("Lay " + placed.spec.label, before, LayoutPersistence.Serialize(session));
+            if (!FlexMode) Catalogue.Used(placed.spec);
             int continuation = placed.spec.IsPoint ? (EntryPort == 0 ? BranchContinuation ? 2 : 1 : 0) : 1 - EntryPort;
             lastPointId = placed.spec.IsPoint ? placed.id : null;
             Endpoint = placed.links[continuation].HasValue ? (EndpointReference?)null : new EndpointReference(placed.id, continuation);
-            BranchContinuation = false; ResetPreview(); return result;
+            BranchContinuation = false; ResetFlex(); ResetPreview(); return result;
         }
     }
 }
