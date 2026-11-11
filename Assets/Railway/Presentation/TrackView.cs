@@ -6,21 +6,26 @@ namespace ModelRailway
     public sealed class TrackView : MonoBehaviour
     {
         public TrackModel Model { get; private set; }
-        GameObject physical,abstractRoot;
+        GameObject physical,abstractRoot,pickRoot;
         Renderer[] ends;
         GameObject fittingRoot;
         double[] renderedAdjustments;
-        readonly List<(Renderer renderer,int route,int side,double distance)> conduction=new List<(Renderer,int,int,double)>();
+        TrackGradeProfile renderedGrade;
+        readonly List<(Renderer renderer,int route,int side,double distance,float height)> conduction=new();
         readonly List<LineRenderer> centres=new List<LineRenderer>();
         readonly List<GameObject> pulses=new List<GameObject>();
         readonly List<Transform> blades=new List<Transform>();
         Transform throwbar;
         static MmPoint Right(MmPoint tangent)=>new MmPoint(tangent.z,-tangent.x);
+        static TrackPoint3 Offset(TrackPoint3 point,MmPoint offset)
+            => point+new TrackVector3(offset.x,0,offset.z);
         public void Build(TrackModel model)
         {
             Model=model;var spec=model.spec;double gauge=RailwayCatalogue.Scale(spec.scaleId).gaugeMm;
+            renderedGrade=model.GradeProfile;
             physical=new GameObject("Sleepers and rails");physical.transform.SetParent(transform,false);
             abstractRoot=new GameObject("Abstract track");abstractRoot.transform.SetParent(transform,false);
+            pickRoot=new GameObject("Track pick areas");pickRoot.transform.SetParent(transform,false);
             int sleepers=Math.Max(2,(int)(spec.LengthMm/7));
             for(int i=0;i<=sleepers;i++)
             {
@@ -31,8 +36,9 @@ namespace ModelRailway
                     for(int j=0;j<35;j++){double mid=(lo+hi)/2;if(spec.RoutePoint(mid,1).z<s)lo=mid;else hi=mid;}
                     var branch=spec.RoutePoint((lo+hi)/2,1);p=new MmPoint(branch.x/2,s);width+=(float)(Math.Abs(branch.x)/1000);
                 }
-                var tie=RailVisual.Shape("Sleeper",physical.transform,p.Render(RailVisual.BoardTop+0.001),new Vector3(width,0.002f,0.0028f),Palette.Sleeper);
-                tie.transform.localRotation=Quaternion.LookRotation(spec.Tangent(s).Render(0));
+                var point = spec.IsPoint ? new TrackPoint3(p.x,0,p.z) : model.LocalBodyPoint3(s);
+                var tie=RailVisual.Shape("Sleeper",physical.transform,point.Render(RailVisual.BoardTop+0.001),new Vector3(width,0.002f,0.0028f),Palette.Sleeper);
+                tie.transform.localRotation=Quaternion.LookRotation(model.LocalBodyTangent3(s).Render());
             }
             for(int route=0;route<spec.RouteCount;route++)
             {
@@ -40,25 +46,24 @@ namespace ModelRailway
                 for(int i=0;i<n;i++)
                 {
                     double a=length*i/n,b=length*(i+1)/n,mid=(a+b)/2;
-                    var pa=spec.RoutePoint(a,route);var pb=spec.RoutePoint(b,route);var ra=Right(spec.RouteTangent(a,route));var rb=Right(spec.RouteTangent(b,route));
+                    var pa=model.LocalBodyPoint3(a,route);var pb=model.LocalBodyPoint3(b,route);var ra=Right(spec.RouteTangent(a,route));var rb=Right(spec.RouteTangent(b,route));
                     for(int side=-1;side<=1;side+=2)
                     {
-                        var p1=pa+ra*(side*(gauge/2+0.6));var p2=pb+rb*(side*(gauge/2+0.6));
+                        var p1=Offset(pa,ra*(side*(gauge/2+0.6)));var p2=Offset(pb,rb*(side*(gauge/2+0.6)));
                         bool crossing=spec.IsPoint&&side==(route==0?spec.handedness:-spec.handedness);
                         bool dead=crossing&&model.DeadFrog(mid+model.jointAdjustmentsMm[0]/2,route);
                         if(route==0||a>=spec.toeLeadMm)RailVisual.Segment(dead?"Insulated frog rail":"Rail",physical.transform,p1.Render(1.016),p2.Render(1.016),0.0012f,0.004f,dead?Palette.Ink:Palette.Rail);
                         var line=RailVisual.Segment("Route "+route+" rail conduction",abstractRoot.transform,p1.Render(1.031),p2.Render(1.031),0.003f,0.003f,Palette.Off);
-                        conduction.Add((line.GetComponent<Renderer>(),route,side,mid));
+                        conduction.Add((line.GetComponent<Renderer>(),route,side,mid,line.transform.localPosition.y));
                     }
-                    var hit=RailVisual.Segment("Track pick area",transform,pa.Render(1.016),pb.Render(1.016),0.035f,0.008f,Palette.Off,true);hit.GetComponent<Renderer>().enabled=false;
+                    var hit=RailVisual.Segment("Track pick area",pickRoot.transform,pa.Render(1.016),pb.Render(1.016),0.035f,0.008f,Palette.Off,true);hit.GetComponent<Renderer>().enabled=false;
                 }
                 var lineGo=new GameObject("Route "+route+" spline");lineGo.transform.SetParent(abstractRoot.transform,false);
                 var lr=lineGo.AddComponent<LineRenderer>();lr.useWorldSpace=false;lr.positionCount=n+1;lr.widthMultiplier=0.003f;lr.sharedMaterial=RailVisual.Material(Palette.Off);
-                for(int i=0;i<=n;i++)lr.SetPosition(i,spec.RoutePoint(length*i/n,route).Render(1.029));
                 centres.Add(lr);pulses.Add(RailVisual.Shape("Conduction indicator "+route,abstractRoot.transform,Vector3.zero,Vector3.one*0.008f,Palette.Accent,PrimitiveType.Sphere));
             }
             ends=new Renderer[spec.EndCount];
-            for(int i=0;i<ends.Length;i++)ends[i]=RailVisual.Shape("Endpoint "+i,abstractRoot.transform,spec.EndPoint(i).Render(1.034),Vector3.one*0.009f,Palette.Off,PrimitiveType.Sphere).GetComponent<Renderer>();
+            for(int i=0;i<ends.Length;i++)ends[i]=RailVisual.Shape("Endpoint "+i,abstractRoot.transform,Vector3.zero,Vector3.one*0.009f,Palette.Off,PrimitiveType.Sphere).GetComponent<Renderer>();
             if(spec.IsPoint)
             {
                 double frogZ=spec.FrogDistance(0);
@@ -82,6 +87,18 @@ namespace ModelRailway
         public void Rebind(TrackModel model){Model=model;RefreshPose();}
         public void RefreshPose()
         {
+            if (renderedGrade != Model.GradeProfile)
+            {
+                foreach (var root in new[] { physical, abstractRoot, pickRoot })
+                {
+                    root.SetActive(false);
+                    Destroy(root);
+                }
+                conduction.Clear(); centres.Clear(); pulses.Clear(); blades.Clear();
+                throwbar=null; fittingRoot=null; renderedAdjustments=null;
+                Build(Model);
+                return;
+            }
             transform.position=Model.Origin3D.Render();transform.rotation=Quaternion.Euler(0,(float)(Model.yawRadians*180/Math.PI),0);
             bool changed=renderedAdjustments==null;
             for(int i=0;!changed&&i<Model.links.Length;i++)changed=renderedAdjustments[i]!=Model.jointAdjustmentsMm[i];
@@ -94,14 +111,16 @@ namespace ModelRailway
             renderedAdjustments=(double[])Model.jointAdjustmentsMm.Clone();double gauge=RailwayCatalogue.Scale(Model.spec.scaleId).gaugeMm;
             for(int e=0;e<Model.links.Length;e++)
             {
-                ends[e].transform.localPosition=Model.LocalEndPoint(e).Render(1.034);
+                var end=Model.LocalEndPoint3(e);
+                ends[e].transform.localPosition=end.Render(1.034);
                 if(renderedAdjustments[e]<=0)continue;
-                var a=Model.spec.EndPoint(e);var b=Model.LocalEndPoint(e);var right=Right(Model.spec.EndOutward(e));
+                var a=end-Model.LocalEndOutward3D(e)*Model.JointExtensionLength(e);
+                var right=Right(Model.spec.EndOutward(e));
                 for(int side=-1;side<=1;side+=2)
-                {var offset=right*(side*(gauge/2+0.6));RailVisual.Segment("Joint extension",fittingRoot.transform,(a+offset).Render(1.016),(b+offset).Render(1.016),0.0012f,0.004f,Palette.Rail);}
+                {var offset=right*(side*(gauge/2+0.6));RailVisual.Segment("Joint extension",fittingRoot.transform,Offset(a,offset).Render(1.016),Offset(end,offset).Render(1.016),0.0012f,0.004f,Palette.Rail);}
             }
             for(int route=0;route<centres.Count;route++)
-            {var line=centres[route];for(int i=0;i<line.positionCount;i++)line.SetPosition(i,Model.LocalPoint(Model.RouteLength(route)*i/(line.positionCount-1),route).Render(1.029));}
+            {var line=centres[route];for(int i=0;i<line.positionCount;i++)line.SetPosition(i,Model.LocalPoint3(Model.RouteLength(route)*i/(line.positionCount-1),route).Render(1.029));}
         }
         public void Present(int mode,bool selected,bool valid=true,bool preview=false)
         {
@@ -117,7 +136,7 @@ namespace ModelRailway
                 if(pulse.activeSelf)
                 {
                     double phase=Time.timeAsDouble*0.4*Math.Abs(drive)%1;if(drive<0)phase=1-phase;
-                    pulse.transform.localPosition=Model.LocalPoint(Model.RouteLength(route)*phase,route).Render(1.038);
+                    pulse.transform.localPosition=Model.LocalPoint3(Model.RouteLength(route)*phase,route).Render(1.038);
                     pulse.transform.localScale=Vector3.one*(Model.Loaded(route)?0.009f:0.005f);
                 }
             }
@@ -131,7 +150,7 @@ namespace ModelRailway
                 bool crossing=Model.spec.IsPoint&&item.side==(item.route==0?Model.spec.handedness:-Model.spec.handedness);
                 Color c=!active&&!terminal?Palette.Off:Model.Fault(item.route)?Palette.Fault:crossing&&Model.DeadFrog(item.distance+Model.jointAdjustmentsMm[0]/2,item.route)?Palette.Ink:drive==0?Palette.Off:drive*item.side>0?Palette.Positive:Palette.Negative;
                 r.sharedMaterial=RailVisual.Material(c);
-                var position=r.transform.localPosition;position.y=active?1.032f:1.030f;r.transform.localPosition=position;
+                var position=r.transform.localPosition;position.y=Model.GradeProfile==null?(active?1.032f:1.030f):item.height+0.001f;r.transform.localPosition=position;
             }
             for(int i=0;i<ends.Length;i++)
             {

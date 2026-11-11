@@ -52,7 +52,8 @@ namespace ModelRailway
             }
             else if(heldTrack!=null)
             {
-                heldTrack.origin=point;heldTrack.yawRadians=rotationRadians;if(!PlaceDisconnected)Layout.SnapPose(heldTrack);
+                heldTrack.origin=point;heldTrack.yawRadians=rotationRadians;heldTrack.elevationMm=0;
+                if(!PlaceDisconnected)Layout.SnapPose(heldTrack);
                 var assessment=AssessDrag();valid=assessment.Allowed;trackPreview.Rebind(assessment.preview);
             }
             else if(heldController!=null)

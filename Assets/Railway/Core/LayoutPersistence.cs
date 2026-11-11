@@ -23,7 +23,7 @@ namespace ModelRailway
     }
     public static partial class LayoutPersistence
     {
-        const int Version = 9;
+        const int Version = 10;
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         static string N(double value)
         {
@@ -42,7 +42,7 @@ namespace ModelRailway
         public static string Serialize(LayoutSession session)
         {
             var b = new StringBuilder();
-            b.Append("{\"version\":9,\"units\":\"mm\",\"room\":\"garage\",\"widthMm\":").Append(N(session.layout.widthMm))
+            b.Append("{\"version\":").Append(Version).Append(",\"units\":\"mm\",\"room\":\"garage\",\"widthMm\":").Append(N(session.layout.widthMm))
              .Append(",\"depthMm\":").Append(N(session.layout.depthMm)).Append(",\"boardThicknessMm\":12,\"legHeightMm\":1000,\"tracks\":[");
             bool comma = false;
             foreach (var t in session.layout.tracks)
@@ -53,6 +53,9 @@ namespace ModelRailway
                  .Append(",\"straightMm\":").Append(N(t.spec.straightMm)).Append(",\"radiusMm\":").Append(N(t.spec.radiusMm))
                  .Append(",\"angleDegrees\":").Append(N(t.spec.angleDegrees)).Append(",\"xMm\":").Append(N(t.origin.x))
                  .Append(",\"yMm\":").Append(N(t.elevationMm)).Append(",\"zMm\":").Append(N(t.origin.z)).Append(",\"yawRadians\":").Append(N(t.yawRadians));
+                if (t.GradeProfile is TrackGradeProfile grade)
+                    b.Append(",\"grade\":{\"riseMm\":").Append(N(grade.RiseMm)).Append(",\"startGrade\":")
+                     .Append(N(grade.StartGrade)).Append(",\"endGrade\":").Append(N(grade.EndGrade)).Append('}');
                 b.Append(",\"hand\":").Append(t.spec.handedness).Append(",\"toeLeadMm\":").Append(N(t.spec.toeLeadMm))
                  .Append(",\"heelOffsetMm\":").Append(N(t.spec.heelOffsetMm)).Append(",\"selectedRoute\":").Append(t.selectedRoute)
                  .Append(",\"frogType\":").Append(Q(t.spec.IsPoint?"insulated":"none"))
@@ -143,7 +146,8 @@ namespace ModelRailway
         public class Document { public FittingSettingsRecord fitting; public int version; public string units, room; public double widthMm, depthMm, boardThicknessMm, legHeightMm; public TrackRecord[] tracks; public ControllerRecord[] controllers; public LocoRecord[] locomotives, wagons; public RampRecord[] ramps; public ScenicRecord[] scenics; public CouplingRecord[] couplings; public MeasurementRecord[] measurements; public DiagnosticRecord diagnostics; }
         public class MeasurementRecord { public string id,label,aTrack,bTrack,aKind,bKind; public int aRoute,bRoute,aEndpoint,bEndpoint; public double aDistanceMm,bDistanceMm,aXmm,aZmm,bXmm,bZmm; }
         public class DiagnosticRecord { public double trackThresholdMm,edgeThresholdMm; }
-        public class TrackRecord { public TrackFittingProfile fittingOverride; public double[] jointAdjustmentsMm; public string trackSystemId, catalogueId; public string id, specId, scaleId, link0, link1,link2,frogType,geometryId; public double gaugeMm, straightMm, radiusMm, angleDegrees, xMm, yMm, zMm, yawRadians,toeLeadMm,heelOffsetMm,branchTailMm; public int end0, end1,end2,hand,selectedRoute; }
+        public class TrackRecord { public GradeRecord grade; public TrackFittingProfile fittingOverride; public double[] jointAdjustmentsMm; public string trackSystemId, catalogueId; public string id, specId, scaleId, link0, link1,link2,frogType,geometryId; public double gaugeMm, straightMm, radiusMm, angleDegrees, xMm, yMm, zMm, yawRadians,toeLeadMm,heelOffsetMm,branchTailMm; public int end0, end1,end2,hand,selectedRoute; }
+        public class GradeRecord { public double riseMm, startGrade, endGrade; }
         public class ControllerRecord { public string id, feeder; public double xMm, zMm, throttle; public int polarity, direction; }
         public class LocoRecord { public string id, kind, scaleId, track; public double distanceMm,speedMmPerSecond; public int forward,route; public BogieRecord[] bogies; }
         public class RampRecord { public string id, track; public double distanceMm, lengthMm; public bool raised; }
@@ -179,6 +183,8 @@ namespace ModelRailway
                 Require(r.selectedRoute>=0&&r.selectedRoute<spec.RouteCount,"Invalid selected turnout route.");
                 Require(!string.IsNullOrEmpty(r.id) && !map.ContainsKey(r.id) && Finite(r.xMm) && Finite(d.version>=9?r.yMm:0) && Finite(r.zMm) && Finite(r.yawRadians), "Invalid track identity or pose.");
                 var t = new TrackModel(spec, new MmPoint(r.xMm, r.zMm), r.yawRadians) { id = r.id,elevationMm=d.version>=9?r.yMm:0,selectedRoute=r.selectedRoute };
+                if (d.version >= 10 && r.grade != null)
+                    Require(t.CanGrade && t.TrySetGrade(r.grade.riseMm, r.grade.startGrade, r.grade.endGrade), "Invalid track grade.");
                 ReadTrackFitting(t, r, d.version);
                 Require(session.layout.Fits(t), "A track extends beyond the board.");
                 session.layout.tracks.Add(t); map.Add(t.id, t);

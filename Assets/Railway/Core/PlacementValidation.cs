@@ -33,7 +33,7 @@ namespace ModelRailway
         public bool Allowed => kind != PlacementKind.Rejected;
     }
 
-    // Both placement modes evaluate on an isolated version-five snapshot. No live poses,
+    // Both placement modes evaluate on an isolated layout snapshot. No live poses,
     // links, stock cursors, electrical state or history can be touched by a preview.
     public static class PlacementValidation
     {
@@ -50,7 +50,11 @@ namespace ModelRailway
             LayoutSession trial;
             try { trial = LayoutPersistence.Deserialize(LayoutPersistence.Serialize(session)); }
             catch (InvalidDataException e) { return Reject(result, "Existing layout needs attention: " + e.Message); }
-            var placed = new TrackModel(candidate.spec, candidate.origin, candidate.yawRadians) { id = candidate.id, elevationMm=candidate.elevationMm, selectedRoute = candidate.selectedRoute, fittingOverride = candidate.fittingOverride?.Copy() };
+            var placed = new TrackModel(candidate.spec, candidate.origin, candidate.yawRadians)
+            {
+                id = candidate.id, elevationMm = candidate.elevationMm, GradeProfile = candidate.GradeProfile,
+                selectedRoute = candidate.selectedRoute, fittingOverride = candidate.fittingOverride?.Copy()
+            };
             trial.layout.tracks.Add(placed); result.preview = placed;
             if (!disconnected)
             {
@@ -68,7 +72,8 @@ namespace ModelRailway
                     var source = placed.End(e);
                     var targets = trial.layout.tracks.Where(t => t != placed)
                         .SelectMany(t => Enumerable.Range(0, t.links.Length).Where(p => !t.links[p].HasValue).Select(t.End))
-                        .Where(t => (source.Position3D - t.Position3D).Length <= IntentCaptureMm && TrackVector3.Dot(source.Outward3D,t.Outward3D) < -0.98)
+                        .Where(t => Math.Abs(source.Position3D.yMm - t.Position3D.yMm) <= TrackFitting.GeometryToleranceMm &&
+                            (source.Position3D - t.Position3D).Length <= IntentCaptureMm && TrackVector3.Dot(source.Outward3D,t.Outward3D) < -0.98)
                         .OrderBy(t => (source.Position3D - t.Position3D).Length).ThenBy(t => t.track.id, StringComparer.Ordinal).ThenBy(t => t.end).ToList();
                     if (targets.Count == 0) continue;
                     var target = targets[0]; double gap = (source.Position - target.Position).Length;

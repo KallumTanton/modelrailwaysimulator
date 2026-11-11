@@ -1,14 +1,20 @@
 # Layout schema and construction reports
 
-The writer emits **version 9**. Versions 1–8 remain readable. Root `units` is `mm`, `room` is `garage`; width/depth are finite and within the garage limits. Board thickness remains 12 mm and leg height 1000 mm. Every authoritative numeric geometry value is a double written with invariant-culture round-trip (`R`) formatting. Rotations are radians unless a field explicitly says degrees. No rendered transform is serialized.
+The writer emits **version 10**. Versions 1–9 remain readable. Root `units` is `mm`, `room` is `garage`; width/depth are finite and within the garage limits. Board thickness remains 12 mm and leg height 1000 mm. Every authoritative numeric geometry value is a double written with invariant-culture round-trip (`R`) formatting. Rotations are radians unless a field explicitly says degrees. No rendered transform is serialized.
 
 Track, electrical, stock, coupling and fitting schemas retain their previous fields and validation. Versions 1–4 receive zero fitting adjustments and default fitting settings. Version 5 adds fitting profiles and reciprocal adjustments; version 6 adds planning; version 7 adds scenery. Loading never refits track. Existing legacy turnout geometry remains loadable.
 
 ## 3D track paths (version 9)
 
-Each track pose stores `xMm`, `yMm`, and `zMm`; Y is elevation. The core path API returns double-precision 3D positions and unit tangents in local track coordinates, then applies the track's planar origin, yaw, and elevation. Current catalogue geometry remains flat at local Y=0, so `yMm` is a rigid height for the whole piece and does not yet describe grades. Versions 1–8 load with `yMm = 0`.
+Each track pose stores `xMm`, `yMm`, and `zMm`. The `yMm` coordinate is the elevation of the authored start, before any joint extension. Versions 1–8 load with `yMm = 0`.
 
-Connected endpoints must coincide in 3D position and have opposing 3D directions. Physical track fitting can adjust only longitudinal joint clearance; it cannot bridge a height difference. Track construction CSV now includes 3D track origins and endpoint coordinates. Grade profiles, vertical transitions, and 3D clearance analysis are future work.
+## Vertical profiles (version 10)
+
+An optional `grade` object on a straight or curve stores `riseMm`, `startGrade`, and `endGrade`. Grades are signed rise/run ratios in the authored direction. For example, `0.03` is a 3% rise. A cubic profile interpolates height over the existing horizontal route, with those slopes at the ends. Omitting the object keeps the piece level at its saved height, as in version 9.
+
+Track cursors measure developed 3D distance. Rail positions, wheelsets, and endpoint tangents use the same path, while the catalogue dimensions and plan footprint are retained. Construction CSV reports the catalogue length in `length_mm` and the developed route length, including joint extensions, in `fitted_route0_length_mm`.
+
+Joins require matching 3D positions and opposing outward tangents. Existing fitting adjustments are preserved. The planar fitting solver leaves graded circuits alone, so new joins in those circuits require exact alignment. Grade controls, support placement, and height-aware clearance belong to the next construction pass.
 
 ## Scenery (version 8)
 

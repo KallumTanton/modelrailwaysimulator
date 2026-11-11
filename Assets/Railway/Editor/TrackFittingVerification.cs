@@ -110,7 +110,7 @@ namespace ModelRailway.Editor
             {bool rejected=false;try{LayoutPersistence.Deserialize(corrupted);}catch(InvalidDataException){rejected=true;}Check(rejected,"malformed or over-budget fit rejected on load");}
             foreach(int version in new[]{1,2,3,4})
             {
-                var legacy=LayoutTemplates.Build("starter-circle",1800,1200);string old=LayoutPersistence.Serialize(legacy).Replace("\"version\":9","\"version\":"+version);
+                var legacy=LayoutTemplates.Build("starter-circle",1800,1200);string old=LayoutPersistence.Serialize(legacy).Replace("\"version\":10","\"version\":"+version);
                 var loaded=LayoutPersistence.Deserialize(old);Check(loaded.layout.tracks.All(t=>t.jointAdjustmentsMm.All(g=>g==0)),"legacy layout loads without fitting v"+version);
             }
             var detached=Example();FourJoints(detached);Check(Close(detached).success,"detach fixture fits");

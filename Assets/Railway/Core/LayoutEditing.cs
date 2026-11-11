@@ -62,6 +62,7 @@ namespace ModelRailway
             foreach(var p in original)
             {
                 p.Key.origin = anchorPosition + (p.Value.origin - pivot).Rotate(deltaRadians);
+                p.Key.elevationMm = p.Value.elevation;
                 p.Key.yawRadians = p.Value.yaw + deltaRadians;
             }
         }
@@ -75,7 +76,9 @@ namespace ModelRailway
                 for(int i=0;i<a.links.Length;i++) for(int j=0;j<b.links.Length;j++)
                 {
                     if(a.links[i].HasValue || b.links[j].HasValue) continue;
-                    double distance = (a.End(i).Position3D-b.End(j).Position3D).Length;
+                    var from = a.End(i); var to = b.End(j);
+                    if (Math.Abs(from.Outward3D.y + to.Outward3D.y) > 1e-8) continue;
+                    double distance = (from.Position3D - to.Position3D).Length;
                     if(distance < best) { best = distance; source = a.End(i); target = b.End(j); }
                 }
             }
@@ -96,7 +99,7 @@ namespace ModelRailway
         public static int Detach(LayoutModel layout, HashSet<TrackModel> selected)
         {
             int count = 0;
-            var oldStarts = layout.tracks.ToDictionary(t => t, t => t.jointAdjustmentsMm[0] / 2);
+            var oldStarts = layout.tracks.ToDictionary(t => t, t => t.JointExtensionLength(0));
             foreach(var t in selected) for(int e=0;e<t.links.Length;e++)
             {
                 var link = t.links[e]; if(!link.HasValue || selected.Contains(link.Value.track)) continue;

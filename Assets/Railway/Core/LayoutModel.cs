@@ -190,12 +190,11 @@ namespace ModelRailway
         {
             get
             {
-                int route=end==2?1:0; double distance=end==0?0:track.spec.RouteLength(route);
-                return track.spec.TangentAt(distance,route).RotateYaw(track.yawRadians)*(end==0?-1:1);
+                return track.LocalEndOutward3D(end).RotateYaw(track.yawRadians);
             }
         }
         public MmPoint Position => Position3D.Ground;
-        public MmPoint Outward => new MmPoint(Outward3D.x,Outward3D.z);
+        public MmPoint Outward => track.spec.EndOutward(end).Rotate(track.yawRadians);
     }
 
     public sealed class TrackModel
@@ -204,6 +203,8 @@ namespace ModelRailway
         public TrackDefinition spec;
         public MmPoint origin;
         public double elevationMm;
+        public TrackGradeProfile GradeProfile { get; internal set; }
+        public bool CanGrade => !spec.IsPoint && spec.geometryId == "circular-v1";
         public TrackPoint3 Origin3D=>new TrackPoint3(origin.x,elevationMm,origin.z);
         public double yawRadians;
         public readonly TrackEnd?[] links;
@@ -216,30 +217,74 @@ namespace ModelRailway
         public bool branchFault,branchLoaded;
         public TrackModel(TrackDefinition spec, MmPoint origin, double yawRadians = 0)
         { this.spec = spec; this.origin = origin; this.yawRadians = yawRadians; links=new TrackEnd?[spec.EndCount]; jointAdjustmentsMm=new double[spec.EndCount]; }
-        public double RouteLength(int route) => spec.RouteLength(route) + (jointAdjustmentsMm[0] + jointAdjustmentsMm[spec.RouteEnd(route)]) / 2;
+        public bool TrySetGrade(double riseMm, double startGrade, double endGrade)
+        {
+            if (riseMm == 0 && startGrade == 0 && endGrade == 0)
+            {
+                GradeProfile = null;
+                return true;
+            }
+            if (!CanGrade || !double.IsFinite(spec.LengthMm) || spec.LengthMm <= 0 ||
+                !double.IsFinite(riseMm) || !double.IsFinite(startGrade) || !double.IsFinite(endGrade))
+                return false;
+            var profile = new TrackGradeProfile(spec.LengthMm, riseMm, startGrade, endGrade);
+            if (!double.IsFinite(profile.LengthMm)) return false;
+            GradeProfile = profile;
+            return true;
+        }
+        public double RouteLength(int route)
+        {
+            if (GradeProfile == null)
+                return spec.RouteLength(route) + (jointAdjustmentsMm[0] + jointAdjustmentsMm[spec.RouteEnd(route)]) / 2;
+            return GradeProfile.LengthMm + JointExtensionLength(0) + JointExtensionLength(1);
+        }
+        internal double JointExtensionLength(int end) => jointAdjustmentsMm[end] / 2 *
+            TrackGradeProfile.LengthFactor(EndGrade(end));
+        double EndGrade(int end) => GradeProfile == null ? 0 : end == 0 ? GradeProfile.StartGrade : GradeProfile.EndGrade;
         public MmPoint LocalEndPoint(int end) => spec.EndPoint(end) + spec.EndOutward(end) * (jointAdjustmentsMm[end] / 2);
+        public TrackPoint3 LocalBodyPoint3(double stationMm, int route = 0)
+        {
+            var point = spec.RoutePoint(stationMm, route);
+            return new TrackPoint3(point.x, GradeProfile?.HeightAt(stationMm) ?? 0, point.z);
+        }
+        public TrackVector3 LocalBodyTangent3(double stationMm, int route = 0)
+        {
+            var tangent = spec.RouteTangent(stationMm, route);
+            if (GradeProfile == null) return new TrackVector3(tangent.x, 0, tangent.z);
+            return new TrackVector3(tangent.x, GradeProfile.GradeAt(stationMm), tangent.z).Normalized;
+        }
+        public TrackVector3 LocalEndOutward3D(int end)
+        {
+            var outward = spec.EndOutward(end);
+            if (GradeProfile == null) return new TrackVector3(outward.x, 0, outward.z);
+            return new TrackVector3(outward.x, EndGrade(end) * (end == 0 ? -1 : 1), outward.z).Normalized;
+        }
         public TrackPoint3 LocalEndPoint3(int end)
         {
-            int route=end==2?1:0; double distance=end==0?0:spec.RouteLength(route);
-            var p=LocalEndPoint(end); var tangent=spec.TangentAt(distance,route)*(end==0?-1:1);
-            double y=spec.PointAt(distance,route).yMm+tangent.y*(jointAdjustmentsMm[end]/2);
-            return new TrackPoint3(p.x,y,p.z);
+            var point = LocalEndPoint(end);
+            double height = end == 0 ? 0 : GradeProfile?.RiseMm ?? 0;
+            double extension = jointAdjustmentsMm[end] / 2 * EndGrade(end) * (end == 0 ? -1 : 1);
+            return new TrackPoint3(point.x, height + extension, point.z);
         }
         public MmPoint LocalPoint(double s, int route = 0)
-        {
-            double body = s - jointAdjustmentsMm[0] / 2, length = spec.RouteLength(route);
-            if (body < 0) return spec.RoutePoint(0, route) + spec.RouteTangent(0, route) * body;
-            if (body > length) return spec.RoutePoint(length, route) + spec.RouteTangent(length, route) * (body - length);
-            return spec.RoutePoint(body, route);
-        }
+            => LocalPoint3(s, route).Ground;
         public TrackPoint3 LocalPoint3(double s,int route=0)
         {
-            double body=s-jointAdjustmentsMm[0]/2,length=spec.RouteLength(route);
-            if(body<0)return spec.PointAt(0,route)+spec.TangentAt(0,route)*body;
-            if(body>length)return spec.PointAt(length,route)+spec.TangentAt(length,route)*(body-length);
-            return spec.PointAt(body,route);
+            double body = s - JointExtensionLength(0), station = spec.RouteLength(route);
+            double length = GradeProfile?.LengthMm ?? station;
+            if (body < 0) return LocalBodyPoint3(0, route) + Extension(0, route, body);
+            if (body > length) return LocalBodyPoint3(station, route) + Extension(station, route, body - length);
+            return LocalBodyPoint3(GradeProfile?.StationAtDistance(body) ?? body, route);
         }
-        public MmPoint LocalTangent(double s, int route = 0) => spec.RouteTangent(Math.Clamp(s - jointAdjustmentsMm[0] / 2, 0, spec.RouteLength(route)), route);
+        TrackVector3 Extension(double station, int route, double distance)
+            => (GradeProfile == null ? spec.TangentAt(station, route) : LocalBodyTangent3(station, route)) * distance;
+        double BodyStation(double distance, int route)
+        {
+            double body = distance - JointExtensionLength(0);
+            return GradeProfile?.StationAtDistance(body) ?? Math.Clamp(body, 0, spec.RouteLength(route));
+        }
+        public MmPoint LocalTangent(double s, int route = 0) => spec.RouteTangent(BodyStation(s, route), route);
+        public TrackVector3 LocalTangent3(double s, int route = 0) => LocalBodyTangent3(BodyStation(s, route), route);
         public MmPoint Point(double s,int route=0) => origin + LocalPoint(s,route).Rotate(yawRadians);
         public MmPoint Tangent(double s,int route=0) => LocalTangent(s,route).Rotate(yawRadians);
         public TrackPoint3 WorldPoint3(double s,int route=0)
@@ -247,7 +292,7 @@ namespace ModelRailway
             var local=LocalPoint3(s,route).RotateYaw(yawRadians);
             return new TrackPoint3(origin.x+local.xMm,elevationMm+local.yMm,origin.z+local.zMm);
         }
-        public TrackVector3 WorldTangent3(double s,int route=0)=>spec.TangentAt(Math.Clamp(s-jointAdjustmentsMm[0]/2,0,spec.RouteLength(route)),route).RotateYaw(yawRadians);
+        public TrackVector3 WorldTangent3(double s,int route=0)=>LocalTangent3(s,route).RotateYaw(yawRadians);
         public TrackPoint3 WorldEndPoint(int end)
         { var local=LocalEndPoint3(end).RotateYaw(yawRadians); return new TrackPoint3(origin.x+local.xMm,elevationMm+local.yMm,origin.z+local.zMm); }
         public bool RouteOpen(int route) => route>=0&&route<spec.RouteCount&&(!spec.IsPoint||route==selectedRoute);
@@ -291,7 +336,7 @@ namespace ModelRailway
         }
         public void Disconnect(TrackModel t)
         {
-            var oldStarts = tracks.ToDictionary(rail => rail, rail => rail.jointAdjustmentsMm[0] / 2);
+            var oldStarts = tracks.ToDictionary(rail => rail, rail => rail.JointExtensionLength(0));
             for (int i = 0; i < t.links.Length; i++)
             {
                 if (t.links[i].HasValue) { TrackEnd e = t.links[i].Value; e.track.links[e.end] = null; e.track.jointAdjustmentsMm[e.end] = 0; }
@@ -314,13 +359,15 @@ namespace ModelRailway
                 for (int a = 0; a < moving.links.Length; a++) for (int b = 0; b < t.links.Length; b++)
                 {
                     if (moving.links[a].HasValue || t.links[b].HasValue) continue;
-                    double d = (moving.End(a).Position3D - t.End(b).Position3D).Length;
+                    var from = moving.End(a); var to = t.End(b);
+                    if (Math.Abs(from.Outward3D.y + to.Outward3D.y) > 1e-8) continue;
+                    double d = (from.Position3D - to.Position3D).Length;
                     if (d < best) { best = d; source = moving.End(a); target = t.End(b); }
                 }
             }
             if (!source.HasValue) return false;
             TrackEnd src = source.Value, dst = target.Value;
-            moving.elevationMm=dst.Position3D.yMm;
+            moving.elevationMm=dst.Position3D.yMm-moving.LocalEndPoint3(src.end).yMm;
             MmPoint localOut = moving.spec.EndOutward(src.end);
             MmPoint desired = dst.Outward * -1;
             moving.yawRadians = Math.Atan2(desired.x, desired.z) - Math.Atan2(localOut.x, localOut.z);

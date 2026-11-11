@@ -87,6 +87,8 @@ namespace ModelRailway
                 return Failure("endpoint elevations differ; longitudinal fitting cannot change height.");
             if (!AngularMatch(a, b)) return Failure("endpoint directions differ; longitudinal fitting cannot rotate track.");
             var component = layout.Component(a.track); component.UnionWith(layout.Component(b.track));
+            if (component.Any(t => t.GradeProfile != null))
+                return Failure("graded circuits require exact placement. The current fitting solver only moves level track.");
             var nodes = component.OrderBy(t => t.id, StringComparer.Ordinal).ToList();
             var joints = new List<Joint>();
             foreach (var t in nodes) for (int e = 0; e < t.links.Length; e++)
@@ -201,7 +203,7 @@ namespace ModelRailway
             if (layout.session == null) return;
             TrackCursor Shift(TrackCursor cursor)
             {
-                if (cursor.track != null && oldStarts.TryGetValue(cursor.track, out double old)) cursor.distanceMm += cursor.track.jointAdjustmentsMm[0] / 2 - old;
+                if (cursor.track != null && oldStarts.TryGetValue(cursor.track, out double old)) cursor.distanceMm += cursor.track.JointExtensionLength(0) - old;
                 return cursor;
             }
             foreach (var stock in layout.session.Stock) if (stock.placed) stock.cursor = Shift(stock.cursor);

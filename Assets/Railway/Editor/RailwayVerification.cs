@@ -22,6 +22,45 @@ namespace ModelRailway.Editor
             }
             return layout;
         }
+        static void VerifyGrades()
+        {
+            const double grade = 0.03;
+            var straight = RailwayCatalogue.Track("s168");
+            var arc = RailwayCatalogue.Track("r2-45");
+            var session = new LayoutSession();
+            var ease = new TrackModel(straight, new MmPoint(0, -200));
+            Check(ease.TrySetGrade(straight.LengthMm * grade / 2, 0, grade), "straight can ease into a grade");
+            session.layout.tracks.Add(ease);
+            var join = ease.End(1);
+            var curve = new TrackModel(arc, join.Position) { elevationMm = join.Position3D.yMm };
+            Check(curve.TrySetGrade(arc.LengthMm * grade, grade, grade), "curve can carry a constant grade");
+            double length = arc.LengthMm * Math.Sqrt(1 + grade * grade);
+            Near(curve.RouteLength(0), length, 1e-10, "distance follows the 3D path");
+            Near((curve.LocalPoint(length / 2) - arc.Point(arc.LengthMm / 2)).Length, 0, 1e-9, "arc length maps back to the catalogue footprint");
+            var placement = PlacementValidation.Commit(session, curve, new EndpointReference(ease.id, 1));
+            Check(placement.Allowed && placement.kind == PlacementKind.Exact, "a shared slope and height make an exact joint");
+            Near((ease.End(1).Outward3D + curve.End(0).Outward3D).Length, 0, 1e-12, "easement and curve share a rail tangent");
+            var cursor = new TrackCursor(ease, ease.RouteLength(0) - 2, 1);
+            Check(cursor.Offset(7, out var advanced) && advanced.track == curve, "cursor crosses the graded joint");
+            Near(advanced.distanceMm, 5, 1e-10, "travel distance is retained across the joint");
+            Check(advanced.Offset(-7, out var returned) && returned.track == ease, "graded joints are traversable in reverse");
+            Near(returned.distanceMm, cursor.distanceMm, 1e-10, "reverse traversal returns to the original station");
+            var outEnd = curve.End(1);
+            double yaw = arc.angleDegrees * Math.PI / 180;
+            var kink = new TrackModel(straight, outEnd.Position, yaw) { elevationMm = outEnd.Position3D.yMm };
+            Check(!PlacementValidation.Evaluate(session, kink, new EndpointReference(curve.id, 1)).Allowed,
+                "a height match alone cannot close a sloped join");
+            var crossing = new TrackModel(straight, outEnd.Position, yaw) { elevationMm = kink.elevationMm + 5 };
+            Check(PlacementValidation.Evaluate(session, crossing).kind == PlacementKind.Disconnected,
+                "a free end on another level does not capture placement");
+            var point = new TrackModel(RailwayCatalogue.Tracks.First(t => t.IsPoint), default);
+            Check(!point.TrySetGrade(1, 0, grade) && point.GradeProfile == null, "points reject grade profiles");
+            Check(!curve.TrySetGrade(double.NaN, 0, grade), "non-finite grade profiles are rejected");
+            string saved = LayoutPersistence.Serialize(session);
+            var restored = LayoutPersistence.Deserialize(saved);
+            Check(LayoutPersistence.Serialize(restored) == saved, "version 10 grade and topology round trip exactly");
+            Bits(restored.layout.tracks[1].RouteLength(0), curve.RouteLength(0), "restored length is bit-exact");
+        }
         [MenuItem("Railway/Verify core systems")]
         public static void RunMenu()=>Debug.Log(RunAll());
         public static string RunAll()
@@ -41,12 +80,15 @@ namespace ModelRailway.Editor
             var worldPoint=elevatedTrack.WorldPoint3(84);Bits(worldPoint.yMm,elevatedTrack.elevationMm,"flat 3D path carries authored track elevation");
             Near(elevatedTrack.WorldTangent3(84).Length,1,1e-14,"world-space track tangent stays unit length");
             string elevatedJson=LayoutPersistence.Serialize(elevatedSession);
-            Check(elevatedJson.Contains("\"version\":9")&&elevatedJson.Contains("\"yMm\":"+elevatedTrack.elevationMm.ToString("R",CultureInfo.InvariantCulture)),"version 9 stores track elevation as a round-trip double");
+            Check(elevatedJson.Contains("\"version\":10")&&elevatedJson.Contains("\"yMm\":"+elevatedTrack.elevationMm.ToString("R",CultureInfo.InvariantCulture)),"version 10 stores track elevation as a round-trip double");
             var elevatedCopy=LayoutPersistence.Deserialize(elevatedJson);Bits(elevatedCopy.layout.tracks[0].elevationMm,elevatedTrack.elevationMm,"track elevation round trips bit-exactly");
-            string legacyV8=elevatedJson.Replace("\"version\":9","\"version\":8").Replace(",\"yMm\":"+elevatedTrack.elevationMm.ToString("R",CultureInfo.InvariantCulture),"");
+            var legacyV9=LayoutPersistence.Deserialize(elevatedJson.Replace("\"version\":10","\"version\":9")).layout.tracks[0];
+            Check(legacyV9.GradeProfile==null&&legacyV9.elevationMm==elevatedTrack.elevationMm,"version 9 remains level at its saved height");
+            string legacyV8=elevatedJson.Replace("\"version\":10","\"version\":8").Replace(",\"yMm\":"+elevatedTrack.elevationMm.ToString("R",CultureInfo.InvariantCulture),"");
             Near(LayoutPersistence.Deserialize(legacyV8).layout.tracks[0].elevationMm,0,0,"version 8 track migrates to zero elevation");
             var levels=new LayoutModel();var lower=new TrackModel(RailwayCatalogue.Track("s168"),new MmPoint(0,0));var upper=new TrackModel(RailwayCatalogue.Track("s168"),new MmPoint(0,168)){elevationMm=1};levels.tracks.Add(lower);levels.tracks.Add(upper);
             Check(levels.ConnectTouching(upper)==0&&!upper.links.Any(x=>x.HasValue),"flat track at another elevation does not join without a vertical path");
+            VerifyGrades();
             foreach(string id in new[]{"r1-45","r2-45","r3-45","r1-22","r2-22","r3-22"})
             {
                 var circle=Circle(id);

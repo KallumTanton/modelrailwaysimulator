@@ -79,7 +79,8 @@ namespace ModelRailway
         }
         PlacementAssessment AssessDrag()
         {
-            string state = LayoutPersistence.Serialize(Session), pose = heldTrack.id + heldTrack.origin.ToString() + heldTrack.yawRadians.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + PlaceDisconnected;
+            string state = LayoutPersistence.Serialize(Session);
+            var pose = FormattableString.Invariant($"{heldTrack.id}:{heldTrack.origin}:{heldTrack.elevationMm:R}:{heldTrack.yawRadians:R}:{PlaceDisconnected}");
             if (dragAssessment == null || state != dragState || pose != dragPose)
             { dragAssessment = PlacementValidation.Evaluate(Session, heldTrack, disconnected: PlaceDisconnected); dragState = state; dragPose = pose; }
             return dragAssessment;
