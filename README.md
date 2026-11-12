@@ -4,7 +4,9 @@ A Unity 3D model railway planning and analogue running prototype, with circuit e
 
 ## Run
 
-Open **Assets/Railway/Scenes/Garage.unity** and press **Play**.
+Open **Assets/Railway/Scenes/StartMenu.unity** and press **Play**. Choose **New Game** to pick the Garage (5 × 6 m), Attic (3 × 6 m), or Garden (8 × 8 m) and enter baseboard dimensions in millimetres. **Load Game** opens a named save in its saved room.
+
+In the workshop, press **Esc** or use the menu button in the top right to pause. The pause menu contains **Save**, **Save As**, **Load**, **New**, and **Exit**. The **Room** panel rotates the room in 90° steps around the fixed baseboard.
 
 The saved camera and workshop preview also render while Play is stopped. Play creates the interactive workshop. Choose Garage under **Room**, then enter board width/depth in **Board**, in **millimetres**. The 12 mm hardwood top sits on four 1000 mm corner legs at the room centre.
 
@@ -38,6 +40,10 @@ For a quick demonstration, choose **Room → Templates → Starter Circle**. Thi
 - **RMB** orbits, **MMB** pans, mouse wheel zooms, **T** toggles top view, **Home** resets, **Esc** cancels placement.
 - Existing operation bindings can be changed on the scene's RailwaySimulator component. Construction uses E, Enter, F, C and G. Runtime keyboard handling pauses while any text field is focused.
 - **Save**, **Load**, **Export CSV**, or **Ctrl+S**. Load restores layout/stock/throttle and puts controllers in Off.
+- **Follow train** in the camera dock zooms to a locomotive. Use **Train** arrows to change consists and **Vehicle** arrows to move within a consist. Zoom and right mouse orbit still work while following. Middle mouse pan, **Top**, **Reset**, and **Stop follow** release the camera.
+- **Track > Track Accessories** has buffer stops. Drag one onto a straight or curve, anywhere along the rail including the endpoints. It moves with the track.
+- **Power > Signals** has semaphore and three-aspect light signals. Aim beside the track to snap on that side, and press **F** to reverse the signal before placement. The preview checks room for stock, including curve overhang. Select a placed signal and press **U** to cycle its indication.
+- Catalogue tools stay ready after each successful placement. Click to place another, choose another item, or press **Esc** to finish.
 - **Ctrl+Z** undoes; **Ctrl+Y** or **Ctrl+Shift+Z** redoes. Header buttons expose the same actions. History defaults to **10** completed edits; change the limit on the Room tab or the RailwaySimulator component. A complete drag or dial gesture is one edit. New edits discard the redo branch; cancelled drags and no-ops do not consume history.
 - Mouse-wheel zoom has five times its initial sensitivity. `zoomSensitivity` is configurable on RailwaySimulator (default 0.005).
 

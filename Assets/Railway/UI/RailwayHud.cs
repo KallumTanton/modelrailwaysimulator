@@ -26,6 +26,7 @@ namespace ModelRailway
         CanvasGroup workshopInput;
         TMP_Text templateFeedback;
         GameObject saveNameModal,loadLayoutsModal,activeModal;
+        Action modalBack, saveCompleted;
         TMP_InputField saveNameInput;
         TMP_Text saveNameFeedback,loadLayoutsFeedback;
         RectTransform savedLayoutsContent;
@@ -91,6 +92,7 @@ namespace ModelRailway
             BuildDesktopShell();
             BuildTemplates();
             BuildNamedSaveDialogs();
+            BuildPauseMenus();
             ShowTab("Track");
             RefreshActiveSaveName();
         }
@@ -123,22 +125,23 @@ namespace ModelRailway
         }
         public void CloseTemplates()
         {if(activeModal==templatesModal)CloseModal();else templatesModal.SetActive(false);}
-        void OpenModal(GameObject modal)
+        void OpenModal(GameObject modal, Action back=null)
         {
-            sim.PrepareForModal();activeModal=modal;workshopInput.interactable=false;modal.SetActive(true);modal.transform.SetAsLastSibling();
+            if(!ModalOpen)sim.PrepareForModal();
+            if(activeModal&&activeModal!=modal)activeModal.SetActive(false);
+            activeModal=modal;modalBack=back;workshopInput.interactable=false;modal.SetActive(true);modal.transform.SetAsLastSibling();
             EventSystem.current?.SetSelectedGameObject(null);
         }
         public void CloseModal()
         {
-            if(activeModal)activeModal.SetActive(false);activeModal=null;workshopInput.interactable=true;EventSystem.current?.SetSelectedGameObject(null);
+            if(modalBack!=null){modalBack();return;}
+            if(activeModal)activeModal.SetActive(false);
+            activeModal=null;workshopInput.interactable=true;RailwaySimulator.IsPaused=false;EventSystem.current?.SetSelectedGameObject(null);
         }
-        public void OpenSaveNameDialog()
+        public void OpenSaveNameDialog()=>OpenSaveNameDialog(null,null);
+        void OpenSaveNameDialog(Action completed, Action back)
         {
-            saveNameInput.SetTextWithoutNotify("");saveNameFeedback.text="";OpenModal(saveNameModal);saveNameInput.Select();saveNameInput.ActivateInputField();
-        }
-        public void OpenLoadDialog()
-        {
-            loadLayoutsFeedback.text="";OpenModal(loadLayoutsModal);RefreshSavedLayouts();
+            saveCompleted=completed;saveNameInput.SetTextWithoutNotify("");saveNameFeedback.text="";OpenModal(saveNameModal,back);saveNameInput.Select();saveNameInput.ActivateInputField();
         }
         public void RefreshActiveSaveName()
         {
@@ -149,8 +152,10 @@ namespace ModelRailway
         }
         void CommitSaveName()
         {
-            if(sim.CreateNamedSave(saveNameInput.text))CloseModal();
-            else saveNameFeedback.text=sim.Message;
+            if(!sim.CreateNamedSave(saveNameInput.text)){saveNameFeedback.text=sim.Message;return;}
+            var completed=saveCompleted;saveCompleted=null;
+            if(completed!=null)completed();
+            else CloseModal();
         }
         void RefreshSavedLayouts()
         {
@@ -172,7 +177,7 @@ namespace ModelRailway
                     bool current=save.id==sim.ActiveSaveId;
                     string label="<b>"+safeName+"</b>\n<size=12>"+(save.available?when:save.error??"Unavailable")+(current?"  ·  CURRENT":"")+"</size>";
                     System.Action load=null;
-                    if(save.available)load=()=>{if(sim.LoadNamedSave(save.id))CloseModal();else loadLayoutsFeedback.text=sim.Message;};
+                    if(save.available)load=()=>ConfirmDeparture(()=>LoadFromPause(save.id));
                     var row=Button("Saved layout "+save.id,savedLayoutsContent,label,0,0,680,58,load,
                         current?Palette.Green:save.available?Palette.Panel:Palette.Ink);
                     row.interactable=save.available;
@@ -183,8 +188,13 @@ namespace ModelRailway
             }
             catch(Exception e){loadLayoutsFeedback.text="Could not list saved layouts: "+e.Message;}
         }
+        TMP_Text roomDescription;
+        void ShowRoom()
+        {
+            if(roomDescription)roomDescription.text=sim.Layout.Room.Name+" · "+sim.Layout.Room.SizeLabel+" · "+(RoomDefinition.QuarterTurns(sim.Layout.RoomYawRadians)*90)+"°";
+        }
         public void ShowBoardDimensions()
-        {width.SetTextWithoutNotify(sim.Layout.widthMm.ToString("R",Invariant));depth.SetTextWithoutNotify(sim.Layout.depthMm.ToString("R",Invariant));ShowFittingLimits();}
+        {width.SetTextWithoutNotify(sim.Layout.widthMm.ToString("R",Invariant));depth.SetTextWithoutNotify(sim.Layout.depthMm.ToString("R",Invariant));ShowFittingLimits();ShowRoom();}
         public void ShowFittingLimits()
         {jointLimit?.SetTextWithoutNotify(sim.Layout.fitting.defaultProfile.longitudinalAdjustmentPerJointMm.ToString("R",Invariant));circuitLimit?.SetTextWithoutNotify(sim.Layout.fitting.defaultProfile.maximumCircuitAdjustmentMm.ToString("R",Invariant));}
         void BuildPower(Transform parent)
@@ -196,8 +206,11 @@ namespace ModelRailway
             Button("Disconnect feeder",parent,"Disconnect feeder",14,263,292,40,()=>sim.ChangeController("Disconnect feeder",c=>c.feeder=null));
             Button("Reverse feeder",parent,"Reverse feeder polarity",14,314,292,40,()=>sim.ChangeController("Reverse feeder polarity",c=>c.feederPolarity*=-1));
             Button("Remove controller",parent,"Remove active controller",14,365,292,40,sim.RemoveController);
-            Text("Keys heading",parent,"KEYBOARD",14,442,292,30,18,Palette.Accent);
-            Text("Key help",parent,"Tab    Next controller\nA / D    Left / right\nSpace    Centre off\n↑ / ↓    Increase / decrease throttle\n\nActive controller has an amber outline.\nKey bindings are editable on the scene's RailwaySimulator component.",14,483,292,180,15,Palette.Muted);
+            Text("Signals heading",parent,"SIGNALS",14,428,292,26,18,Palette.Accent);
+            DragButton(parent,"Semaphore signal\n<size=12>Stop / clear · select + U</size>",460,()=>sim.BeginScenic("signal-semaphore")).name="Power semaphore signal";
+            DragButton(parent,"Three-aspect light signal\n<size=12>Stop / caution / clear · select + U</size>",514,()=>sim.BeginScenic("signal-light")).name="Power light signal";
+            Text("Keys heading",parent,"KEYBOARD",14,593,292,30,18,Palette.Accent);
+            Text("Key help",parent,"Tab    Next controller\nA / D    Left / right\nSpace    Centre off\n↑ / ↓    Increase / decrease throttle\n\nActive controller has an amber outline.\nKey bindings are editable on the scene's RailwaySimulator component.",14,634,292,180,15,Palette.Muted);
         }
         void BuildStock(Transform parent)
         {
@@ -249,15 +262,20 @@ namespace ModelRailway
             RefreshPlanning();
             if(currentTab=="Jobs")RefreshJobs();
             modeText.text=sim.ViewMode==0?"WORKSHOP / physical view":sim.ViewMode==1?"ABSTRACT / track connections":"ABSTRACT / electrical conduction";
+            if(sim.FollowTarget is RollingStockModel following)modeText.text="FOLLOWING / "+following.Label;
             int joins=0;foreach(var t in sim.Layout.tracks)foreach(var l in t.links)if(l.HasValue)joins++;
             overview.text=sim.Layout.tracks.Count+" track · "+sim.Session.Stock.Count()+" stock · "+sim.Session.scenics.Count+" scenic · "+sim.SelectedIds.Count+" selected | Undo "+sim.History.UndoCount+" / Redo "+sim.History.RedoCount;
             undoButton.interactable=sim.History.UndoCount>0;redoButton.interactable=sim.History.RedoCount>0;
             bool point=sim.SelectedTrack!=null&&sim.SelectedTrack.spec.IsPoint;
-            pointSwitchButton.interactable=point&&!sim.HasPlacement;
-            pointSwitchButton.GetComponentInChildren<TMP_Text>().text=point?"Point: "+(sim.SelectedTrack.selectedRoute==0?"Through":"Branch")+" / switch [U]":"Select a point to switch [U]";
+            var signal=sim.SelectedScenic;
+            bool hasSignal=signal?.IsSignal==true;
+            pointSwitchButton.interactable=(point||hasSignal)&&!sim.HasPlacement;
+            pointSwitchButton.GetComponentInChildren<TMP_Text>().text=hasSignal?"Signal: "+signal.AspectLabel+" / cycle [U]":
+                point?"Point: "+(sim.SelectedTrack.selectedRoute==0?"Through":"Branch")+" / switch [U]":"Select a point or signal [U]";
             pointPower.gameObject.SetActive(true);
-            if(!point){pointPower.text="Select a turnout on the board to inspect its route and power.";pointPower.color=Palette.Muted;}
-            if(point)
+            if(hasSignal){pointPower.text=signal.Definition.label;pointPower.color=Palette.Muted;}
+            else if(!point){pointPower.text="Select a turnout to inspect its route and power.";pointPower.color=Palette.Muted;}
+            else
             {
                 var track=sim.SelectedTrack;int route=track.selectedRoute;
                 bool isolated=!track.Fault(route)&&Math.Abs(track.Drive(route))<1e-9&&Math.Abs(track.Drive(1-route))>1e-9;

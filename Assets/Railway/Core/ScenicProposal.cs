@@ -13,6 +13,8 @@ namespace ModelRailway
         public double trackGaugeMm;
         public double railOuterOffsetMm;
         public bool Allowed=>reason==null;
-        public string Description=>(trackEdgeSnapped?"Rail edge · "+trackLabel+" · "+railEdgeClearanceMm.ToString("0.###",CultureInfo.InvariantCulture)+" mm clearance":targetId==null?"Free placement":sourceSocketId+" → "+targetId.Substring(0,System.Math.Min(6,targetId.Length))+":"+targetSocketId)+" | yaw "+candidate.yawRadians.ToString("0.###",CultureInfo.InvariantCulture)+" rad | "+(reason??"Ready. Q/R rotates; Esc cancels.");
+        public string Description=>candidate.IsBufferStop || candidate.IsSignal ? reason ??
+            (candidate.IsSignal ? "Signal snapped beside the track. F reverses it." : "Buffer stop aligned to the track.") :
+            (trackEdgeSnapped?"Rail edge · "+trackLabel+" · "+railEdgeClearanceMm.ToString("0.###",CultureInfo.InvariantCulture)+" mm clearance":targetId==null?"Free placement":sourceSocketId+" → "+targetId.Substring(0,System.Math.Min(6,targetId.Length))+":"+targetSocketId)+" | yaw "+candidate.yawRadians.ToString("0.###",CultureInfo.InvariantCulture)+" rad | "+(reason??"Ready. Q/R rotates; Esc cancels.");
     }
 }

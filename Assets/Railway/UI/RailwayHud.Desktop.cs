@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -11,6 +12,8 @@ namespace ModelRailway
         GameObject toolPanel;
         TMP_Text toolTitle;
         UnityEngine.UI.Button nextControllerButton;
+        UnityEngine.UI.Button followButton, previousTrain, nextTrain, previousVehicle, nextVehicle;
+        TMP_Text followButtonLabel;
         readonly UnityEngine.UI.Image[] viewButtons=new UnityEngine.UI.Image[3];
         const float RailWidth=96, PanelWidth=328, HeaderHeight=48, DockHeight=176;
 
@@ -20,19 +23,18 @@ namespace ModelRailway
             header.anchorMax=new Vector2(1,1);
             Text("Brand",header,"MODEL RAILWAY / WORKSHOP",18,10,440,30,20).fontStyle=FontStyles.Bold;
             overview=Text("Layout summary",header,"",470,14,700,24,14,Palette.Muted);
-            activeSaveLabel=Text("Active saved layout",header,"UNSAVED LAYOUT",1180,15,218,22,12,Palette.Muted);
+            activeSaveLabel=Text("Active saved layout",header,"UNSAVED LAYOUT",0,15,218,22,12,Palette.Muted);
             activeSaveLabel.alignment=TextAlignmentOptions.MidlineRight;
-            var actions=Rect("Header actions",header,0,8,500,32);
+            var saveLabelRect=activeSaveLabel.rectTransform;
+            saveLabelRect.anchorMin=saveLabelRect.anchorMax=saveLabelRect.pivot=Vector2.one;
+            saveLabelRect.anchoredPosition=new Vector2(-390,-15);
+            var actions=Rect("Header actions",header,0,8,368,32);
             actions.anchorMin=actions.anchorMax=new Vector2(1,1);actions.pivot=new Vector2(1,1);actions.anchoredPosition=new Vector2(-12,-8);
             undoButton=Button("Undo",actions,"Undo",0,0,80,32,sim.Undo);
             redoButton=Button("Redo",actions,"Redo",86,0,80,32,sim.Redo);
-            Button("Save",actions,"Save",172,0,80,32,()=>
-            {
-                if(Keyboard.current!=null&&Keyboard.current.ctrlKey.isPressed)sim.BeginSaveAs();
-                else sim.Save();
-            });
-            Button("Load",actions,"Load",258,0,80,32,sim.Load);
-            Button("Export",actions,"Export CSV",344,0,156,32,sim.ExportCsv);
+            Button("Export",actions,"Export CSV",172,0,156,32,sim.ExportCsv);
+            var pause=Button("Open pause menu",actions,"",334,0,34,32,OpenPauseMenu);
+            for(int line=0;line<3;line++)Panel("Menu line",pause.transform,9,8+line*7,16,2,Palette.Paper);
 
             var rail=Panel("Tool rail",canvas,0,0,RailWidth,0,Palette.Ink,true).rectTransform;
             rail.anchorMin=Vector2.zero;rail.anchorMax=new Vector2(0,1);
@@ -75,7 +77,7 @@ namespace ModelRailway
             {
                 string name=names[i];
                 var scroll=ScrollArea(name+" scroll",panel,46);
-                float height=name=="Planning"?800:name=="Rolling Stock"?470+54*RollingStockCatalogue.Parts.Count:name=="Power"?690:name=="Track"?2100:name=="Jobs"?800:560;
+                float height=name=="Planning"?800:name=="Rolling Stock"?470+54*RollingStockCatalogue.Parts.Count:name=="Power"?870:name=="Track"?2100:name=="Jobs"?800:560;
                 var content=FixedScrollBody(scroll,name+" content",320,height);
                 tabs[name]=scroll.gameObject;
                 switch(name)
@@ -151,9 +153,11 @@ namespace ModelRailway
         void BuildRoom(Transform parent)
         {
             Text("Heading",parent,"YOUR WORKSHOP",14,0,292,34,23,Palette.Accent);
-            Text("Room description",parent,"Choose a room",14,42,292,24,15,Palette.Muted);
-            Button("Garage",parent,"Garage · 5000 × 6000 mm",14,76,292,42,()=>sim.SetMessage("Garage selected. Board remains centred in the room."),Palette.Green);
-            Text("Future rooms",parent,"More rooms can be added later.",14,130,292,32,14,Palette.Muted);
+            roomDescription=Text("Room description",parent,"",14,54,292,45,19,Palette.Paper);
+            ShowRoom();
+            Text("Room help",parent,"Rotate the room around the board.",14,105,292,31,14,Palette.Muted);
+            Button("Rotate room left",parent,"Rotate left 90°",14,139,141,34,()=>sim.RotateRoom(false));
+            Button("Rotate room right",parent,"Rotate right 90°",165,139,141,34,()=>sim.RotateRoom(true));
             Button("Templates",parent,"Templates",14,184,292,42,OpenTemplates,Palette.Green);
             Text("Template help",parent,"Running loops, sidings and shunting layouts. Loading is undoable.",14,238,292,52,14,Palette.Muted);
             Text("History label",parent,"Undo limit",14,318,110,30,15,Palette.Muted);
@@ -228,7 +232,12 @@ namespace ModelRailway
             Button("Reset camera",views,"Reset [Home]",134,72,164,32,sim.ResetCamera);
             Button("Zoom in",views,"Zoom +",306,72,94,32,()=>sim.ApplyZoom(24));
             Button("Zoom out",views,"Zoom −",408,72,94,32,()=>sim.ApplyZoom(-24));
-            Text("Camera help",views,"RMB orbit · MMB pan · wheel zoom",0,109,660,20,12,Palette.Muted);
+            followButton=Button("Train follow",views,"Follow train",0,106,144,25,sim.ToggleTrainFollow);
+            followButtonLabel=followButton.GetComponentInChildren<TMP_Text>();
+            previousTrain=Button("Previous consist",views,"‹ Train",150,106,102,25,()=>sim.CycleFollowTrain(-1));
+            nextTrain=Button("Next consist",views,"Train ›",258,106,102,25,()=>sim.CycleFollowTrain(1));
+            previousVehicle=Button("Previous vehicle",views,"‹ Vehicle",366,106,112,25,()=>sim.CycleFollowStock(-1));
+            nextVehicle=Button("Next vehicle",views,"Vehicle ›",484,106,112,25,()=>sim.CycleFollowStock(1));
             status=Text("Status",dock,"",18,143,1878,26,14,Palette.Accent);
         }
 
@@ -240,6 +249,13 @@ namespace ModelRailway
             sim.SetWorkspaceViewport(new Rect(left/width,bottom/height,(width-left)/width,Mathf.Max(1,height-bottom-HeaderHeight)/height));
             for(int i=0;i<viewButtons.Length;i++)viewButtons[i].color=sim.ViewMode==i?Palette.Green:Palette.Panel;
             nextControllerButton.interactable=sim.Session.controllers.Count>1;
+            var following = sim.FollowTarget;
+            followButton.interactable = sim.Session.Stock.Any(v => v.placed && !v.dragging);
+            followButton.image.color = following == null ? Palette.Panel : Palette.Green;
+            followButtonLabel.text = following == null ? "Follow train" : "Stop follow";
+            previousTrain.interactable = nextTrain.interactable = following != null;
+            previousVehicle.interactable = nextVehicle.interactable = following != null &&
+                sim.Session.couplings.Any(link => link.a == following || link.b == following);
             RefreshActiveSaveName();
         }
     }

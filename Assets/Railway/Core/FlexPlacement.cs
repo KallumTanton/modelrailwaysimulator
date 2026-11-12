@@ -9,7 +9,7 @@ namespace ModelRailway
         {
             exit = null;
             var entry = anchor.Resolve(session.layout);
-            if (!entry.HasValue || entry.Value.track.links[entry.Value.end].HasValue)
+            if (!entry.HasValue || !session.layout.CanConnectEnd(entry.Value.track,entry.Value.end))
                 return Reject("Choose a free start endpoint.");
             var start = entry.Value;
             double height = start.Position3D.yMm;
@@ -26,7 +26,7 @@ namespace ModelRailway
                     if (!LayoutModel.Compatible(start.track, track)) continue;
                     for (int port = 0; port < track.links.Length; port++)
                     {
-                        if (track.links[port].HasValue || track == start.track && port == start.end) continue;
+                        if (!session.layout.CanConnectEnd(track,port) || track == start.track && port == start.end) continue;
                         var end = track.End(port);
                         double distance = (end.Position - aim).Length;
                         if (distance >= closest || Math.Abs(end.Position3D.yMm - height) > TrackFitting.GeometryToleranceMm ||

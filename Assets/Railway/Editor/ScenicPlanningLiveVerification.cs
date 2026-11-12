@@ -21,7 +21,8 @@ namespace ModelRailway.Editor
         static void Place(string id,double x,double z,double yaw=0)
         {
             int count=Sim.Session.scenics.Count;Sim.BeginScenic(id);Field("rotationRadians",yaw);Sim.UpdatePlacement(new MmPoint(x,z));Sim.CommitPlacement();
-            Check(!Sim.HasPlacement&&Sim.Session.scenics.Count==count+1,"Place "+id+": "+Sim.Message);
+            Check(Sim.HasPlacement&&Sim.Session.scenics.Count==count+1,"Place and retain "+id+": "+Sim.Message);
+            Sim.CancelPlacement();
         }
         public static string Station()
         {
@@ -73,7 +74,7 @@ namespace ModelRailway.Editor
         public static string DeletionAnchors()
         {
             var sim=Sim;sim.CancelPlacement();sim.BeginTrack(RailwayCatalogue.Track("s168"));sim.UpdatePlacement(new MmPoint(-400,-200));sim.CommitPlacement();
-            Check(!sim.HasPlacement,"Isolated measurement track placed");var track=sim.Layout.tracks.Last();
+            Check(sim.HasPlacement,"Isolated measurement track placed and ready to repeat");sim.CancelPlacement();var track=sim.Layout.tracks.Last();
             var m=new MeasurementAnnotation{label="Deletion test",a=new MeasurementAnchor{trackId=track.id,endpoint=1,distanceMm=track.RouteLength(0)}};sim.Layout.measurements.Add(m);
             sim.SelectObject(track);sim.ApplyPose(-400,-180,15);var position=m.a.Resolve(sim.Layout);sim.DeleteSelected();
             Check(m.a.trackId==null&&(m.a.Resolve(sim.Layout)-position).Length==0,"Deletion retains latest resolved position");

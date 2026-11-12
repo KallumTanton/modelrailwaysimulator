@@ -8,16 +8,19 @@ namespace ModelRailway
         TrackModel heldTrack;ControllerModel heldController;RollingStockModel heldStock;UncouplingRampModel heldRamp;ScenicModel heldScenic;
         TrackView trackPreview;ControllerView controllerPreview;RollingStockView stockPreview;UncouplingRampView rampPreview;ScenicView scenicPreview;
         ScenicProposal scenicProposal;
+        Action repeatCatalogue;
         bool existingHeld,valid,connecting,reverseStock;
         public void BeginTrack(TrackDefinition definition)
         {
             if(Construction.Active){Construction.Select(definition);RefreshConstruction();return;}
             PreparePlacement("Place track");heldTrack=new TrackModel(definition,default);trackPreview=View<TrackView>(definition.label);trackPreview.Build(heldTrack);
+            repeatCatalogue=()=>BeginTrack(definition);
             Message="Drag onto board. Q / R rotates. Both ends can snap on release.";
         }
         public void BeginController()
         {
             PreparePlacement("Place controller");heldController=new ControllerModel();controllerPreview=View<ControllerView>("Placing controller");controllerPreview.Build(heldController);
+            repeatCatalogue=BeginController;
             Message="Drag the controller onto the baseboard.";
         }
         public void BeginLocomotive()=>BeginStock("locomotive");
@@ -27,19 +30,24 @@ namespace ModelRailway
             var definition = RollingStockCatalogue.Find(kind);
             if (definition == null) return;
             PreparePlacement("Place rolling stock");heldStock=definition.Powered?(RollingStockModel)new LocomotiveModel(kind):new WagonModel(kind);
+            repeatCatalogue=()=>BeginStock(kind);
             stockPreview=heldStock.Powered?(RollingStockView)View<LocomotiveView>(heldStock.Label):View<WagonView>(heldStock.Label);stockPreview.Build(heldStock);
             Message="Drag onto rails. F reverses. Bring tension-lock ends together to couple.";
         }
         public void BeginRamp()
         {
             PreparePlacement("Place uncoupling ramp");heldRamp=new UncouplingRampModel();rampPreview=View<UncouplingRampView>("Placing ramp");rampPreview.Build(heldRamp);
+            repeatCatalogue=BeginRamp;
             Message="Drag a 40 mm uncoupling ramp onto straight track. Select it and press U to raise/lower.";
         }
         public void BeginScenic(string definitionId)
         {
             var definition=ScenicCatalogue.Find(definitionId);if(definition==null)return;
             PreparePlacement("Place "+definition.label);heldScenic=new ScenicModel(definitionId);scenicPreview=View<ScenicView>(definition.label);scenicPreview.Build(heldScenic);
-            Message="Drag onto the board. Compatible scenic sockets snap together. Hold Shift to align beside the nearest track. Q / R rotates.";
+            repeatCatalogue=()=>BeginScenic(definitionId);
+            Message=heldScenic.IsBufferStop ? "Drag onto a straight or curve." :
+                heldScenic.IsSignal ? "Aim beside the track to snap. F reverses the signal." :
+                "Drag onto the board. Compatible scenic sockets snap together. Hold Shift to align beside the nearest track. Q / R rotates.";
         }
         void PreparePlacement(string label)
         {
@@ -86,7 +94,13 @@ namespace ModelRailway
             {
                 var scenicRequest=heldScenic.Copy();
                 scenicRequest.xMm=point.x-grabOffset.x;scenicRequest.zMm=point.z-grabOffset.z;scenicRequest.yawRadians=initialYaw+rotationRadians;
-                scenicProposal=alignScenicToTrack
+                if(scenicRequest.IsBufferStop || scenicRequest.IsSignal)
+                {
+                    scenicRequest.xMm=point.x; scenicRequest.zMm=point.z;
+                    scenicRequest.ReverseFacing=scenicRequest.IsSignal && reverseStock;
+                    scenicProposal=ScenicSnapService.ProposeRailAccessory(scenicRequest,Session,railPoint);
+                }
+                else scenicProposal=alignScenicToTrack
                     ?ScenicSnapService.ProposeTrackEdge(scenicRequest,Session,scenicRequest.Position)
                     :ScenicSnapService.Propose(scenicRequest,Session);
                 valid=scenicProposal.Allowed;
@@ -121,13 +135,24 @@ namespace ModelRailway
             }
             else if(heldRamp!=null){if(!existingHeld)Session.ramps.Add(heldRamp);selected.Add(heldRamp.id);Message="Ramp placed. Stop slack couplers over a raised ramp to uncouple; U toggles.";}
             else if(heldScenic!=null){if(!ScenicSnapService.Commit(scenicProposal,Session)){Message=scenicProposal.reason;return;}selected.Add(heldScenic.id);primarySelection=heldScenic.id;Message=heldScenic.Definition.label+" placed.";}
+            var repeat=repeatCatalogue;
+            double repeatRotation=rotationRadians;
+            bool repeatFacing=reverseStock;
+            string resultMessage=Message;
             ClearHeld();FinishEdit();
+            if(repeat!=null)
+            {
+                repeat();
+                rotationRadians=repeatRotation;
+                reverseStock=repeatFacing;
+                Message=resultMessage+" Click to place another or Esc to finish.";
+            }
         }
         public void CancelPlacement()
         {
             CancelLift();
             EndConstruction();
-            string restore=editBefore;bool wasPlacing=HasPlacement;ClearHeld();pendingDrag=null;connecting=false;editBefore=null;editLabel=null;
+            string restore=editBefore;bool wasPlacing=HasPlacement&&existingHeld;ClearHeld();pendingDrag=null;connecting=false;editBefore=null;editLabel=null;
             if(wasPlacing&&restore!=null)Restore(restore);
         }
         void ClearHeld()
@@ -140,6 +165,7 @@ namespace ModelRailway
             heldTrack=null;heldController=null;heldStock=null;heldRamp=null;heldScenic=null;trackPreview=null;controllerPreview=null;stockPreview=null;rampPreview=null;scenicPreview=null;
             dragAssessment=null;dragState=dragPose=null;
             movement=null;existingHeld=false;valid=false;grabOffset=default;rotationRadians=0;
+            repeatCatalogue=null;
         }
         static void RemovePreview(Component preview){if(!preview)return;preview.gameObject.SetActive(false);Destroy(preview.gameObject);}
     }

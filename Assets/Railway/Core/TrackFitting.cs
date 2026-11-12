@@ -81,7 +81,7 @@ namespace ModelRailway
         // Transactional: construct and verify a proposal before changing a pose, link or adjustment.
         public static TrackFittingResult TryConnect(LayoutModel layout, TrackEnd a, TrackEnd b)
         {
-            if (a.track == b.track || a.track.links[a.end].HasValue || b.track.links[b.end].HasValue)
+            if (a.track == b.track || !layout.CanConnectEnd(a.track,a.end) || !layout.CanConnectEnd(b.track,b.end))
                 return Failure("endpoint is already connected.");
             if (Math.Abs(a.Position3D.yMm-b.Position3D.yMm)>GeometryToleranceMm)
                 return Failure("endpoint elevations differ; longitudinal fitting cannot change height.");
@@ -176,6 +176,7 @@ namespace ModelRailway
             }
             var oldStock = layout.session?.Stock.ToDictionary(stock => stock, stock => stock.cursor);
             var oldRamps = layout.session?.ramps.ToDictionary(ramp => ramp, ramp => ramp.cursor);
+            var oldMounts = layout.session?.scenics.Where(s => s.RailMount.HasValue).ToDictionary(s => s,s => s.RailMount);
             var oldPoses = nodes.ToDictionary(t => t, t => t.origin);
             var oldGaps = nodes.ToDictionary(t => t, t => (double[])t.jointAdjustmentsMm.Clone());
             var oldStarts = nodes.ToDictionary(t => t, t => t.jointAdjustmentsMm[0] / 2);
@@ -184,14 +185,16 @@ namespace ModelRailway
             a.track.links[a.end] = b; b.track.links[b.end] = a;
             ShiftContents(layout, oldStarts);
             var session = layout.session;
-            if (session != null && (session.Stock.Any(s => s.placed && (s.cursor.track == null || !double.IsFinite(s.cursor.distanceMm) || s.cursor.distanceMm < 0 || s.cursor.distanceMm > s.cursor.LengthMm || !s.CanOccupy(s.cursor))) || session.ramps.Any(r => !r.Fits(r.cursor)) || session.couplings.Any(c => !CouplingSystem.Touching(c.a, c.endA, c.b, c.endB))))
+            if (session != null && (session.Stock.Any(s => s.placed && (s.cursor.track == null || !double.IsFinite(s.cursor.distanceMm) || s.cursor.distanceMm < 0 || s.cursor.distanceMm > s.cursor.LengthMm || !s.CanOccupy(s.cursor))) || session.ramps.Any(r => !r.Fits(r.cursor)) || session.couplings.Any(c => !CouplingSystem.Touching(c.a, c.endA, c.b, c.endB)) ||
+                session.scenics.Any(s => s.RailMount.HasValue && !ScenicSnapService.FitsBoard(s,layout))))
             {
 
                 foreach (var t in nodes) { t.origin = oldPoses[t]; Array.Copy(oldGaps[t], t.jointAdjustmentsMm, t.links.Length); }
                 a.track.links[a.end] = null; b.track.links[b.end] = null;
                 foreach (var entry in oldStock) entry.Key.cursor = entry.Value;
                 foreach (var entry in oldRamps) entry.Key.cursor = entry.Value;
-                return Failure("fitting would invalidate rolling stock, a coupling or a ramp.");
+                foreach (var entry in oldMounts) entry.Key.RailMount = entry.Value;
+                return Failure("fitting would invalidate rolling stock, a coupling, a ramp or a track accessory.");
             }
             double total = values.Sum();
             return new TrackFittingResult { success = true, adjusted = total > GeometryToleranceMm, totalAdjustmentMm = total,
@@ -208,6 +211,13 @@ namespace ModelRailway
             }
             foreach (var stock in layout.session.Stock) if (stock.placed) stock.cursor = Shift(stock.cursor);
             foreach (var ramp in layout.session.ramps) ramp.cursor = Shift(ramp.cursor);
+            foreach (var scenic in layout.session.scenics)
+                if (scenic.RailMount is TrackCursor at)
+                {
+                    at = Shift(at);
+                    at.distanceMm = Math.Clamp(at.distanceMm,0,at.LengthMm);
+                    scenic.RailMount = at;
+                }
         }
 
         public static bool Validate(LayoutModel layout, out string error)

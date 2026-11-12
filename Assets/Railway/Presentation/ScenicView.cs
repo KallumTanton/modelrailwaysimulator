@@ -7,6 +7,10 @@ namespace ModelRailway
         public ScenicModel Model { get; private set; }
         GameObject highlight; Renderer highlightRenderer;
         Mesh rampMesh;
+        Transform semaphoreArm;
+        Renderer[] signalLamps;
+        int displayedAspect;
+        static readonly Color[] LitAspect = {new Color(.95f,.12f,.08f),new Color(1f,.75f,.08f),new Color(.17f,.92f,.30f)};
         public void Rebind(ScenicModel model) {
             var old=Model?.Definition;var next=model.Definition;
             if(old!=null&&(old.widthMm!=next.widthMm||old.heightMm!=next.heightMm||old.lengthMm!=next.lengthMm||old.visualKind!=next.visualKind)) {
@@ -17,6 +21,7 @@ namespace ModelRailway
         public void Build(ScenicModel model)
         {
             Model=model;
+            semaphoreArm=null; signalLamps=null; displayedAspect=-1;
             var d=model.Definition;
             float w=(float)(d.widthMm/1000), h=(float)(d.heightMm/1000), l=(float)(d.lengthMm/1000);
             Color foliage=new Color(0.27f,0.39f,0.25f), wood=new Color(0.42f,0.28f,0.17f), roof=new Color(0.29f,0.25f,0.21f);
@@ -49,6 +54,42 @@ namespace ModelRailway
                     RailVisual.Shape("Tower tank",transform,new Vector3(0,h*.83f,0),new Vector3(w,h*.32f,l),Palette.Muted,collider:true);break;
                 case "box":
                     RailVisual.Shape("Store box",transform,new Vector3(0,h*.5f,0),new Vector3(w,h,l),wood,collider:true);break;
+                case "buffer-stop":
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        float x=side*w*.32f;
+                        RailVisual.Shape("Buffer shoe",transform,new Vector3(x,.005f,0),new Vector3(.005f,.004f,l),Palette.Ink,collider:true);
+                        RailVisual.Segment("Buffer brace",transform,new Vector3(x,.006f,l*.42f),
+                            new Vector3(x,h*.77f,-l*.20f),.004f,.004f,Palette.Off);
+                    }
+                    RailVisual.Shape("Buffer beam",transform,new Vector3(0,h*.73f,-l*.23f),new Vector3(w,h*.29f,.006f),Palette.Fault,collider:true);
+                    for(int side=-1;side<=1;side+=2)
+                        RailVisual.Shape("Buffer head",transform,new Vector3(side*w*.31f,h*.73f,-l*.43f),
+                            new Vector3(.005f,.006f,.003f),Palette.Ink);
+                    break;
+                case "signal-semaphore":
+                case "signal-light":
+                    bool semaphore=d.visualKind=="signal-semaphore";
+                    float postX=semaphore?-w*.26f:0;
+                    RailVisual.Shape("Signal footing",transform,new Vector3(0,.002f,0),new Vector3(w*.65f,.004f,l*.72f),Palette.Off,collider:true);
+                    RailVisual.Shape("Signal post",transform,new Vector3(postX,h*.44f,0),new Vector3(.004f,h*.84f,.004f),Palette.Paper,collider:true);
+                    if(semaphore)
+                    {
+                        semaphoreArm=new GameObject("Semaphore arm pivot").transform;
+                        semaphoreArm.SetParent(transform,false);
+                        semaphoreArm.localPosition=new Vector3(postX,h*.80f,0);
+                        RailVisual.Shape("Semaphore arm",semaphoreArm,new Vector3(w*.35f,0,0),new Vector3(w*.70f,.006f,.003f),Palette.Fault,collider:true);
+                        RailVisual.Shape("Semaphore stripe",semaphoreArm,new Vector3(w*.48f,0,0),new Vector3(.002f,.006f,.0035f),Palette.Paper);
+                    }
+                    else
+                    {
+                        RailVisual.Shape("Signal head",transform,new Vector3(0,h*.76f,-l*.11f),new Vector3(w*.66f,h*.44f,l*.38f),Palette.Ink,collider:true);
+                        signalLamps=new Renderer[3];
+                        for(int i=0;i<3;i++)
+                            signalLamps[i]=RailVisual.Shape("Signal lens "+i,transform,new Vector3(0,h*(.90f-.14f*i),-l*.32f),
+                                new Vector3(.006f,.006f,.002f),Palette.Ink,PrimitiveType.Sphere).GetComponent<Renderer>();
+                    }
+                    break;
                 default:
                     RailVisual.Shape("Trackside pump",transform,new Vector3(0,h*.48f,0),new Vector3(w,h,l),Palette.Accent,collider:true);break;
             }
@@ -91,8 +132,18 @@ namespace ModelRailway
         public void Present(bool selected)
         {
             if(Model==null)return;
-            transform.position=Model.Position.Render(RailVisual.BoardTop+Model.baseMm/1000);
-            transform.rotation=Quaternion.Euler(0,(float)(Model.yawRadians*180/Mathf.PI),0);
+            transform.position=Model.Position.Render(RailVisual.BoardTop+Model.BaseMm/1000);
+            transform.rotation=Model.IsBufferStop && Model.RailMount is TrackCursor at
+                ? Quaternion.LookRotation(at.Tangent3D.Render())
+                : Quaternion.Euler(0,(float)(Model.YawRadians*180/Mathf.PI),0);
+            if(Model.IsSignal && displayedAspect!=Model.SignalAspect)
+            {
+                displayedAspect=Model.SignalAspect;
+                if(semaphoreArm) semaphoreArm.localRotation=Quaternion.Euler(0,0,displayedAspect==0?0:45);
+                if(signalLamps!=null)
+                    for(int i=0;i<signalLamps.Length;i++)
+                        signalLamps[i].sharedMaterial=RailVisual.Material(i==displayedAspect?LitAspect[i]:LitAspect[i]*.16f);
+            }
             if(highlight)highlight.SetActive(selected);
         }
     }

@@ -34,10 +34,13 @@ namespace ModelRailway
         public int ViewMode { get; private set; }
         public double ElapsedSimulation { get; private set; }
         public int TickCount { get; private set; }
+        public static bool IsPaused { get; internal set; }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetPause()=>IsPaused=false;
         public bool HasPlacement=>heldTrack!=null||heldController!=null||heldStock!=null||heldRamp!=null||heldScenic!=null||movement!=null;
         public string PlacementName=>heldTrack?.spec.label??heldStock?.Label??heldScenic?.Definition?.label??(heldController!=null?"Analogue controller":heldRamp!=null?"Uncoupling ramp":movement!=null?"Moving circuit":connecting?"Select feeder":"Select / drag");
-        public string SavePath=>Path.Combine(Application.persistentDataPath,"Layouts","garage-layout.json");
-        public string NamedSavesPath=>Path.Combine(Application.persistentDataPath,"Layouts","SavedLayouts");
+        public string SavePath=>WorkshopLaunch.LegacySavePath;
+        public string NamedSavesPath=>WorkshopLaunch.NamedSavesPath;
         public string ActiveSaveId=>activeSaveId;
         public string ActiveSaveName=>activeSaveName;
         public IReadOnlyList<NamedLayoutSummary> SavedLayouts=>SaveStore.List();
@@ -51,42 +54,65 @@ namespace ModelRailway
         readonly HashSet<string> selected=new HashSet<string>();
         readonly IElectricalSystem electrical=new AnalogueDcSystem();
         readonly CouplingSystem coupling=new CouplingSystem();
-        Transform worldRoot,boardRoot,entities;Camera viewCamera;RailwayHud hud;
+        Transform worldRoot,roomRoot,boardRoot,entities;Camera viewCamera;RailwayHud hud;
+        RoomDefinition presentedRoom;
         int activeController,previousAbstract=1;
         string activeSaveId,activeSaveName,editBeforeSaveId,editBeforeSaveName;
         bool editTracksSaveContext;
         OperatingJobProgress activeJob;
         public OperatingJobProgress ActiveJob=>activeJob;
-        NamedLayoutStore SaveStore=>new NamedLayoutStore(NamedSavesPath,SavePath);
+        NamedLayoutStore SaveStore=>WorkshopLaunch.SaveStore;
         Vector3 cameraTarget=new Vector3(0,0.95f,0);float cameraYaw,cameraPitch=57,cameraDistance=2.8f;
         void Start()
         {
             Application.runInBackground=true;if(workshopPreview)workshopPreview.SetActive(false);
-            worldRoot=new GameObject("Model railway workshop").transform;RailVisual.Room(worldRoot);
+            if(WorkshopLaunch.TryTake(out var session,out var save))
+            {
+                Session=session;activeSaveId=save?.id;activeSaveName=save?.name;
+                Message=save==null?"Choose track from the catalogue.":"Loaded layout: "+save.name+". Controllers are Off.";
+            }
+            worldRoot=new GameObject("Model railway workshop").transform;
+            roomRoot=new GameObject("Room").transform;roomRoot.SetParent(worldRoot,false);
             boardRoot=new GameObject("Baseboard construction").transform;boardRoot.SetParent(worldRoot,false);
-            entities=new GameObject("Layout entities").transform;entities.SetParent(worldRoot,false);RailVisual.Board(boardRoot,Layout);
+            entities=new GameObject("Layout entities").transform;entities.SetParent(worldRoot,false);
             var go=sceneCamera?sceneCamera.gameObject:new GameObject("Workshop camera");viewCamera=sceneCamera?sceneCamera:go.AddComponent<Camera>();go.tag="MainCamera";
-            viewCamera.clearFlags=CameraClearFlags.SolidColor;viewCamera.backgroundColor=Palette.Floor;viewCamera.nearClipPlane=0.01f;viewCamera.farClipPlane=40;viewCamera.fieldOfView=43;
+            viewCamera.clearFlags=CameraClearFlags.SolidColor;viewCamera.nearClipPlane=0.01f;viewCamera.farClipPlane=40;viewCamera.fieldOfView=43;
             if(!go.GetComponent<AudioListener>())go.AddComponent<AudioListener>();
             RenderSettings.skybox=null;RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Flat;RenderSettings.ambientLight=Palette.Wall*0.8f;RenderSettings.fog=false;
-            var sun=new GameObject("Garage daylight");sun.transform.SetParent(worldRoot,false);var light=sun.AddComponent<Light>();light.type=LightType.Directional;light.color=Palette.Paper;light.intensity=1.8f;light.shadows=LightShadows.Soft;sun.transform.rotation=Quaternion.Euler(48,-38,0);
+            var sun=new GameObject("Daylight");sun.transform.SetParent(worldRoot,false);var light=sun.AddComponent<Light>();light.type=LightType.Directional;light.color=Palette.Paper;light.intensity=1.8f;light.shadows=LightShadows.Soft;sun.transform.rotation=Quaternion.Euler(48,-38,0);
             var bounce=new GameObject("Window bounce");bounce.transform.SetParent(worldRoot,false);bounce.transform.position=new Vector3(-1.8f,2.3f,-1);var fill=bounce.AddComponent<Light>();fill.type=LightType.Point;fill.color=Palette.Paper;fill.intensity=2;fill.range=6;
-            hud=gameObject.AddComponent<RailwayHud>();hud.Build(this,uiFont);UpdateCamera();History.Capacity=historyCapacity;
+            RebuildBoard();ResetCamera();
+            hud=gameObject.AddComponent<RailwayHud>();hud.Build(this,uiFont);SyncViews();History.Capacity=historyCapacity;
         }
         void Update()
         {
             if(!viewCamera)return;
-            double dt=Time.deltaTime;ElapsedSimulation+=dt;TickCount++;History.Capacity=Math.Max(1,historyCapacity);History.Trim();
             var mouse=Mouse.current;var keyboard=Keyboard.current;
+            bool escape=keyboard?.escapeKey.wasPressedThisFrame??false;
+            if(IsPaused)
+            {
+                if(escape)hud.CloseModal();
+                hud.Refresh();return;
+            }
+            double dt=Time.deltaTime;ElapsedSimulation+=dt;TickCount++;History.Capacity=Math.Max(1,historyCapacity);History.Trim();
             if(hud.ModalOpen)
             {
-                if(keyboard!=null&&keyboard[Key.Escape].wasPressedThisFrame)hud.CloseModal();
+                if(escape)hud.CloseModal();
                 electrical.Solve(Layout,Session.controllers,Session.locomotives);Present(0);hud.Refresh();return;
+            }
+            if(escape&&!hud.InputFocused)
+            {
+                if(LiftActive)CancelLift();
+                else if(HasPlacement||Construction.Active||connecting||pendingDrag!=null)CancelPlacement();
+                else if(MeasurementPending)CancelMeasurement();
+                else if(PlanningMode)ExitPlanningMode();
+                else if(deleteArmed)deleteArmed=false;
+                else hud.OpenPauseMenu();
+                hud.Refresh();return;
             }
             if (LiftActive)
             {
-                if (keyboard != null && keyboard[Key.Escape].wasPressedThisFrame) CancelLift();
-                else if (keyboard != null && keyboard[Key.Enter].wasPressedThisFrame) ApplyLift();
+                if (keyboard != null && keyboard[Key.Enter].wasPressedThisFrame) ApplyLift();
                 if (mouse != null && !(EventSystem.current?.IsPointerOverGameObject() ?? false)) MoveCameraFromPointer(mouse);
                 UpdateCamera();
                 electrical.Solve(Layout,Session.controllers,Session.locomotives);
@@ -103,7 +129,6 @@ namespace ModelRailway
                     if(ctrl&&keyboard[keys.undo].wasPressedThisFrame){if(keyboard.shiftKey.isPressed)Redo();else Undo();}
                     else if(ctrl&&keyboard[keys.redo].wasPressedThisFrame)Redo();
                     if(ctrl&&keyboard[Key.S].wasPressedThisFrame)Save();
-                    if(keyboard[Key.Escape].wasPressedThisFrame){if(PlanningMode){if(MeasurementPending)CancelMeasurement();else ExitPlanningMode();}else CancelPlacement();pendingDrag=null;}
                     if(keyboard[keys.delete].wasPressedThisFrame)DeleteSelected();
                     if(!ctrl)
                     {
@@ -133,7 +158,7 @@ namespace ModelRailway
                         int turn=(keyboard[keys.rotateRight].wasPressedThisFrame?1:0)-(keyboard[keys.rotateLeft].wasPressedThisFrame?1:0);
                         if (Construction.FlexMode) { if (turn != 0) TurnFlexExit(turn); }
                         else rotationRadians+=turn*22.5*Math.PI/180;
-                        if(heldStock!=null&&keyboard[keys.reverseLoco].wasPressedThisFrame)reverseStock=!reverseStock;
+                        if((heldStock!=null||heldScenic?.IsSignal==true)&&keyboard[keys.reverseLoco].wasPressedThisFrame)reverseStock=!reverseStock;
                     }
                 }
                 if(!ui&&!typing)
@@ -152,7 +177,8 @@ namespace ModelRailway
                 {
                     if(PointerBoard(out var point))
                     {
-                        var railPoint = heldStock != null || heldRamp != null ? PointerElevatedRail() : null;
+                        var railPoint = heldStock != null || heldRamp != null || heldScenic?.IsBufferStop == true
+                            ? PointerElevatedRail() : null;
                         UpdatePlacement(point, heldScenic != null && keyboard.shiftKey.isPressed, railPoint);
                     }
                     if(mouse.leftButton.wasReleasedThisFrame&&!ui)CommitPlacement();
@@ -163,6 +189,7 @@ namespace ModelRailway
             electrical.Solve(Layout,Session.controllers,Session.locomotives);
             if(!HasPlacement&&!Construction.Active)coupling.Tick(Session,dt);
             activeJob?.Tick(Session);
+            UpdateFollowCamera();
             Present(dt);hud.Refresh();
         }
         public void ApplyZoom(float scroll){if(scroll!=0)cameraDistance=Mathf.Clamp(cameraDistance*Mathf.Exp(-scroll*zoomSensitivity),0.22f,12);}
@@ -170,12 +197,16 @@ namespace ModelRailway
         {
             var delta=mouse.delta.ReadValue();
             if(mouse.rightButton.isPressed){cameraYaw+=delta.x*0.25f;cameraPitch=Mathf.Clamp(cameraPitch-delta.y*0.2f,15,89.8f);}
-            if(mouse.middleButton.isPressed)cameraTarget+=(-viewCamera.transform.right*delta.x-Vector3.Cross(viewCamera.transform.right,Vector3.up)*delta.y)*cameraDistance*0.001f;
+            if(mouse.middleButton.isPressed && delta.sqrMagnitude > 0)
+            {
+                StopTrainFollow();
+                cameraTarget+=(-viewCamera.transform.right*delta.x-Vector3.Cross(viewCamera.transform.right,Vector3.up)*delta.y)*cameraDistance*0.001f;
+            }
             ApplyZoom(mouse.scroll.ReadValue().y);
         }
         public void NextController(){if(Session.controllers.Count==0)return;EndControlEdit();activeController=(activeController+1)%Session.controllers.Count;}
-        public void ToggleTopView(){cameraPitch=cameraPitch>85?57:89.8f;UpdateCamera();}
-        public void ResetCamera(){cameraTarget=new Vector3(0,0.95f,0);cameraYaw=0;cameraPitch=57;cameraDistance=2.8f;UpdateCamera();}
+        public void ToggleTopView(){StopTrainFollow();cameraPitch=cameraPitch>85?57:89.8f;UpdateCamera();}
+        public void ResetCamera(){StopTrainFollow();cameraTarget=new Vector3(0,0.95f,0);cameraYaw=0;cameraPitch=57;cameraDistance=(float)Math.Max(2.8,Math.Max(Layout.widthMm*0.00145,Layout.depthMm*0.00155));UpdateCamera();}
         public void SetWorkspaceViewport(Rect viewport){if(viewCamera)viewCamera.rect=viewport;}
         void UpdateCamera(){var rotation=Quaternion.Euler(cameraPitch,cameraYaw,0);viewCamera.transform.SetPositionAndRotation(cameraTarget+rotation*new Vector3(0,0,-cameraDistance),rotation);}
         bool PointerBoard(out MmPoint p)
@@ -214,7 +245,7 @@ namespace ModelRailway
             foreach(string key in views.Keys.ToArray())if(!wanted.ContainsKey(key)){views[key].gameObject.SetActive(false);Destroy(views[key].gameObject);views.Remove(key);}
             foreach(var pair in wanted)if(views.TryGetValue(pair.Key,out var view))bind(view,pair.Value);else views.Add(pair.Key,build(pair.Value));
         }
-        void OnDestroy(){if(worldRoot)Destroy(worldRoot.gameObject);if(viewCamera&&!sceneCamera)Destroy(viewCamera.gameObject);}
+        void OnDestroy(){ResetPause();if(worldRoot)Destroy(worldRoot.gameObject);if(viewCamera&&!sceneCamera)Destroy(viewCamera.gameObject);}
     }
 }
 

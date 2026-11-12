@@ -75,7 +75,7 @@ namespace ModelRailway
                 if(tracks.Contains(b) || !LayoutModel.Compatible(a,b)) continue;
                 for(int i=0;i<a.links.Length;i++) for(int j=0;j<b.links.Length;j++)
                 {
-                    if(a.links[i].HasValue || b.links[j].HasValue) continue;
+                    if(!layout.CanConnectEnd(a,i) || !layout.CanConnectEnd(b,j)) continue;
                     var from = a.End(i); var to = b.End(j);
                     if (Math.Abs(from.Outward3D.y + to.Outward3D.y) > 1e-8) continue;
                     double distance = (from.Position3D - to.Position3D).Length;

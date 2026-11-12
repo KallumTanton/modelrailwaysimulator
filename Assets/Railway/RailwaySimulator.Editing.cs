@@ -42,6 +42,8 @@ namespace ModelRailway
         {
             var ramp=hits.Select(hit=>hit.collider.GetComponentInParent<UncouplingRampView>()).FirstOrDefault(view=>view!=null);
             if(ramp!=null)return ramp.Model;
+            var buffer=hits.Select(hit=>hit.collider.GetComponentInParent<ScenicView>()).FirstOrDefault(view=>view!=null&&view.Model.IsBufferStop);
+            if(buffer!=null)return buffer.Model;
             foreach(var hit in hits)
             {
                 var track=hit.collider.GetComponentInParent<TrackView>();
@@ -68,7 +70,7 @@ namespace ModelRailway
                 heldStock=s;Session.couplings.RemoveAll(link=>link.a==s||link.b==s);s.dragging=true;s.speedMmPerSecond=0;stockPreview=stockViews[s.id];reverseStock=s.cursor.forward<0;
             }
             else if(model is UncouplingRampModel ramp){heldRamp=ramp;rampPreview=rampViews[ramp.id];}
-            else if(model is ScenicModel scenic){heldScenic=scenic.Copy();scenicPreview=View<ScenicView>("Moving scenic");scenicPreview.Build(heldScenic);scenicViews[scenic.id].gameObject.SetActive(false);grabOffset=pointerBoardStart-scenic.Position;initialYaw=scenic.yawRadians;rotationRadians=0;}
+            else if(model is ScenicModel scenic){heldScenic=scenic.Copy();scenicPreview=View<ScenicView>("Moving scenic");scenicPreview.Build(heldScenic);scenicViews[scenic.id].gameObject.SetActive(false);grabOffset=pointerBoardStart-scenic.Position;initialYaw=scenic.yawRadians;rotationRadians=0;reverseStock=scenic.ReverseFacing;}
         }
         public void BeginMoveSelection(TrackModel anchor)
         {
@@ -122,8 +124,11 @@ namespace ModelRailway
         }
         void Restore(string snapshot)
         {
-            double w=Layout.widthMm,d=Layout.depthMm;Session=LayoutPersistence.Deserialize(snapshot);
-            if(w!=Layout.widthMm||d!=Layout.depthMm)RebuildBoard();SyncViews();hud.ShowBoardDimensions();
+            var room=Layout.Room;double w=Layout.widthMm,d=Layout.depthMm;Session=LayoutPersistence.Deserialize(snapshot);
+            if(room!=Layout.Room||w!=Layout.widthMm||d!=Layout.depthMm)RebuildBoard();
+            else RefreshRoom();
+            if(room!=Layout.Room)ResetCamera();
+            SyncViews();hud.ShowBoardDimensions();
         }
         public void DeleteSelected()
         {
@@ -150,7 +155,7 @@ namespace ModelRailway
             Layout.tracks.RemoveAll(t=>tracks.Contains(t));
             foreach(var controller in Session.controllers)if(controller.feeder!=null&&tracks.Contains(controller.feeder))controller.feeder=null;
             Session.controllers.RemoveAll(c=>selected.Contains(c.id));
-            Session.scenics.RemoveAll(s=>selected.Contains(s.id));
+            Session.scenics.RemoveAll(s=>selected.Contains(s.id)||s.RailMount is TrackCursor mount&&tracks.Contains(mount.track));
             Session.ramps.RemoveAll(r=>selected.Contains(r.id)||tracks.Contains(r.cursor.track));
             foreach(var s in Session.Stock.ToArray())if(selected.Contains(s.id)||tracks.Contains(s.cursor.track)||!s.CanOccupy(s.cursor))CouplingSystem.RemoveStock(Session,s);
             History.Record("Delete selected objects",before,LayoutPersistence.Serialize(Session));selected.Clear();primarySelection=null;deleteArmed=false;SyncViews();Message="Selected objects deleted. Ctrl+Z undoes.";
@@ -169,12 +174,21 @@ namespace ModelRailway
         public void ToggleSelectedRamps()=>ToggleSelectedSwitches();
         public void ToggleSelectedSwitches()
         {
-            if(HasPlacement){Message="Finish placement before switching a point or ramp.";return;}
+            if(HasPlacement){Message="Finish placement before switching a point, ramp or signal.";return;}
             var ramps=Session.ramps.Where(r=>selected.Contains(r.id)).ToArray();var points=SelectedTracks.Where(t=>t.spec.IsPoint).ToArray();
-            if(ramps.Length==0&&points.Length==0){Message="Select a laid point or uncoupling ramp, then press U.";return;}
+            var signals=Session.scenics.Where(s=>s.IsSignal&&selected.Contains(s.id)).ToArray();
+            if(ramps.Length==0&&points.Length==0&&signals.Length==0){Message="Select a point, ramp or signal, then press U.";return;}
             if(points.Any(p=>TurnoutOperations.Occupied(p,Session.Stock))){Message="Point is occupied. Clear the complete vehicle and couplings before switching.";return;}
-            BeginEdit("Switch points / ramps");foreach(var point in points)point.selectedRoute=1-point.selectedRoute;foreach(var ramp in ramps)ramp.raised=!ramp.raised;FinishEdit();
-            Message=points.Length==1&&ramps.Length==0?points[0].spec.label+": "+(points[0].selectedRoute==0?"through route":"branch route")+" selected.":"Switched "+points.Length+" point(s) and "+ramps.Length+" ramp(s).";
+            BeginEdit(signals.Length>0&&ramps.Length==0&&points.Length==0?"Cycle signal":"Switch selected railway controls");
+            foreach(var point in points)point.selectedRoute=1-point.selectedRoute;
+            foreach(var ramp in ramps)ramp.raised=!ramp.raised;
+            foreach(var signal in signals)signal.CycleSignal();
+            FinishEdit();
+            Message=signals.Length==1&&ramps.Length==0&&points.Length==0
+                ? signals[0].Definition.label+": "+signals[0].AspectLabel+"."
+                : points.Length==1&&ramps.Length==0&&signals.Length==0
+                    ? points[0].spec.label+": "+(points[0].selectedRoute==0?"through route":"branch route")+" selected."
+                    : "Switched "+points.Length+" point(s), "+ramps.Length+" ramp(s), and "+signals.Length+" signal(s).";
         }
         public void ConnectFeeder(){CancelPlacement();if(ActiveController==null){Message="Place a controller first.";return;}connecting=true;Message="Click a track to attach the active controller's feeder.";}
         public void RemoveController()

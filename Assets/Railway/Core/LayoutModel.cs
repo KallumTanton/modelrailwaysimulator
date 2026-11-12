@@ -322,6 +322,8 @@ namespace ModelRailway
 
     public sealed class LayoutModel
     {
+        public RoomDefinition Room { get; internal set; } = RoomDefinition.Garage;
+        public double RoomYawRadians { get; internal set; }
         public double widthMm = 1800, depthMm = 1200;
         public double trackClearanceThresholdMm = 40, edgeClearanceThresholdMm = 25;
         public readonly List<MeasurementAnnotation> measurements = new List<MeasurementAnnotation>();
@@ -330,9 +332,13 @@ namespace ModelRailway
         internal LayoutSession session;
         public const double BoardThicknessMm = 12, LegHeightMm = 1000;
         public readonly List<TrackModel> tracks = new List<TrackModel>();
+        public bool CanConnectEnd(TrackModel track, int port)
+            => port >= 0 && port < track.links.Length && !track.links[port].HasValue;
         public bool Fits(TrackModel t, double marginMm = 16)
         {
             if(!double.IsFinite(t.elevationMm))return false;
+            if (session != null && session.scenics.Any(s => s.RailMount?.track == t && !ScenicSnapService.FitsBoard(s, this)))
+                return false;
             for(int route=0;route<t.spec.RouteCount;route++)
             {
             double length=t.RouteLength(route);
@@ -369,7 +375,7 @@ namespace ModelRailway
                 if (t == moving || !Compatible(t, moving)) continue;
                 for (int a = 0; a < moving.links.Length; a++) for (int b = 0; b < t.links.Length; b++)
                 {
-                    if (moving.links[a].HasValue || t.links[b].HasValue) continue;
+                    if (!CanConnectEnd(moving, a) || !CanConnectEnd(t, b)) continue;
                     var from = moving.End(a); var to = t.End(b);
                     if (Math.Abs(from.Outward3D.y + to.Outward3D.y) > 1e-8) continue;
                     double d = (from.Position3D - to.Position3D).Length;
@@ -391,13 +397,13 @@ namespace ModelRailway
             int count = 0; lastFitting = null;
             for (int a = 0; a < moving.links.Length; a++)
             {
-                if (moving.links[a].HasValue) continue;
+                if (!CanConnectEnd(moving, a)) continue;
                 foreach (var t in tracks)
                 {
                     if (moving == t || !Compatible(moving, t)) continue;
                     for (int b = 0; b < t.links.Length; b++)
                     {
-                        if (moving.links[a].HasValue || t.links[b].HasValue) continue;
+                        if (!CanConnectEnd(moving, a) || !CanConnectEnd(t, b)) continue;
                         if (Math.Abs(moving.End(a).Position3D.yMm-t.End(b).Position3D.yMm)>1e-8) continue;
                         double residual = (moving.End(a).Position - t.End(b).Position).Length;
                         var movingProfile = fitting.Resolve(moving); var targetProfile = fitting.Resolve(t);
@@ -432,28 +438,39 @@ namespace ModelRailway
         public bool Nearest(MmPoint point, out TrackCursor cursor, double maxMm = 35)
             =>Nearest(new TrackPoint3(point.x,0,point.z),out cursor,maxMm);
         public bool Nearest(TrackPoint3 point,out TrackCursor cursor,double maxMm=35)
+            => NearestRoute(point.Ground, point, out cursor, maxMm);
+
+        internal bool NearestRoute(MmPoint ground, TrackPoint3? point, out TrackCursor cursor, double maxMm,
+            bool physicalRoutes = false, Func<TrackModel,bool> accepts = null)
         {
             cursor = default; double best = maxMm;
+            double Distance(TrackPoint3 p) => point.HasValue ? (point.Value - p).Length : (ground - p.Ground).Length;
             foreach (var t in tracks)
             {
+                if (accepts != null && !accepts(t)) continue;
                 for(int route=0;route<t.spec.RouteCount;route++)
                 {
-                if(!t.RouteOpen(route))continue;
+                if(!physicalRoutes && !t.RouteOpen(route))continue;
                 double length=t.RouteLength(route);
                 // Bracket the closest point, then minimize analytically smooth geometry in doubles.
                 int n = Math.Max(8, (int)(length / 8)); int index = 0; double localBest = double.MaxValue;
                 for (int i = 0; i <= n; i++)
                 {
-                    double d = (point - t.WorldPoint3(length * i / n,route)).Length;
+                    double d = Distance(t.WorldPoint3(length * i / n,route));
                     if (d < localBest) { localBest = d; index = i; }
                 }
                 double lo = Math.Max(0, (index - 1) * length / n), hi = Math.Min(length, (index + 1) * length / n);
                 for (int i = 0; i < 40; i++)
                 {
                     double a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3;
-                    if ((point - t.WorldPoint3(a,route)).Length < (point - t.WorldPoint3(b,route)).Length) hi = b; else lo = a;
+                    if (Distance(t.WorldPoint3(a,route)) < Distance(t.WorldPoint3(b,route))) hi = b; else lo = a;
                 }
-                double s = (lo + hi) / 2, dist = (point - t.WorldPoint3(s,route)).Length;
+                double s = (lo + hi) / 2, dist = Distance(t.WorldPoint3(s,route));
+                if (localBest <= dist && (index == 0 || index == n))
+                {
+                    s = index == 0 ? 0 : length;
+                    dist = localBest;
+                }
                 if (dist < best) { best = dist; cursor = new TrackCursor(t, s, 1,route); }
                 }
             }

@@ -115,6 +115,15 @@ namespace ModelRailway
                 ramp.cursor = cursor;
             }
             var changed = trial.layout.tracks.Where(t => ids.Contains(t.id)).ToDictionary(t => t.id);
+            foreach (var scenic in trial.scenics)
+                if (scenic.RailMount is TrackCursor mount && changed.ContainsKey(mount.track.id))
+                {
+                    var old = original[mount.track.id];
+                    mount.distanceMm = mount.distanceMm == old.RouteLength(mount.route) ? mount.LengthMm :
+                        RemapDistance(old,mount.track,mount.distanceMm);
+                    scenic.RailMount = mount;
+                    if (!ScenicSnapService.FitsBoard(scenic,trial.layout)) return new Preview("A track accessory would extend beyond the board.");
+                }
             foreach (var anchor in trial.layout.measurements.SelectMany(m => new[] { m.a, m.b }))
                 if (anchor.endpoint < 0 && anchor.trackId != null && changed.TryGetValue(anchor.trackId, out var track))
                     anchor.distanceMm = RemapDistance(original[anchor.trackId], track, anchor.distanceMm);

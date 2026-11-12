@@ -1,6 +1,6 @@
 # Layout schema and construction reports
 
-The writer emits **version 12**. Versions 1–11 remain readable. Root `units` is `mm`, `room` is `garage`; width/depth are finite and within the garage limits. Board thickness remains 12 mm and leg height 1000 mm. Every authoritative numeric geometry value is a double written with invariant-culture round-trip (`R`) formatting. Rotations are radians unless a field explicitly says degrees. No rendered transform is serialized.
+The writer emits **version 16**. Versions 1–14 use the Garage, and version 15 adds the `attic` and `garden` room IDs. Version 16 saves `roomYawRadians` as one of four quarter-turn orientations. Older versions default to zero. Rotation applies to the room around the centred baseboard. Root `units` is `mm`. Board width and depth must each be finite, at least 300 mm, and at most the corresponding dimension of the rotated room minus 500 mm. Board thickness remains 12 mm and leg height 1000 mm. Every authoritative numeric geometry value is a double written with invariant-culture round-trip (`R`) formatting. Rotations are radians unless a field explicitly says degrees. No rendered transform is serialized.
 
 Track, electrical, stock, coupling and fitting schemas retain their previous fields and validation. Versions 1–4 receive zero fitting adjustments and default fitting settings. Version 5 adds fitting profiles and reciprocal adjustments; version 6 adds planning; version 7 adds scenery. Loading never refits track. Existing legacy turnout geometry remains loadable.
 
@@ -27,6 +27,10 @@ Construction CSV includes the cut length in `length_mm`, the developed length in
 ## Rolling stock (version 12)
 
 Every locomotive and unpowered vehicle stores its catalogue `kind`. Each `bogies` entry keeps `wheels`, `offsetMm`, and `axleSpacingMm`, and adds `pivoting` and `wheelRadiusMm`. Fixed groups support one to four axles. Pivoting groups support one to three axles, including single-axle steam pilot trucks. Versions 1–11 restore the original locomotive and wagon kinds with fixed groups and 6.5 mm wheel radii. Vehicle metadata comes from its catalogue definition.
+
+## Railway accessories (versions 13–14)
+
+Buffer stops and snapped signals store a track ID, route, direction, and developed distance. Signals also store their side and facing. Version 13 buffer port references migrate to equivalent endpoint distances. Existing free signals retain their positions. A signal stores its aspect: semaphore Stop and Clear are 0 and 1, while light signal Stop, Caution, and Clear are 0 through 2. Both accessories use the scenic geometry snapshot. Camera follow is temporary workshop state.
 
 ## Scenery (version 8)
 

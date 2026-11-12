@@ -22,12 +22,13 @@ namespace ModelRailway
             new LayoutTemplate("express-sidings-oval","Express Oval with Sidings","Large LH and RH turnouts on a running oval; Branch enters a siding.",1700,1200)
         });
         public static LayoutTemplate Find(string id)=>All.FirstOrDefault(t=>t.id==id);
-        public static LayoutSession Build(string id,double widthMm,double depthMm)
+        public static LayoutSession Build(string id,double widthMm,double depthMm,RoomDefinition room=null,double roomYawRadians=0)
         {
             var template=Find(id)??throw new ArgumentException("Unknown layout template.",nameof(id));
-            if(!double.IsFinite(widthMm)||!double.IsFinite(depthMm)||widthMm<template.minimumWidthMm||depthMm<template.minimumDepthMm||widthMm>4500||depthMm>5500)
+            room ??= RoomDefinition.Garage;
+            if(!room.FitsBoard(widthMm,depthMm,roomYawRadians)||widthMm<template.minimumWidthMm||depthMm<template.minimumDepthMm)
                 throw new ArgumentException("Board does not fit the template.");
-            var session=new LayoutSession();session.layout.widthMm=widthMm;session.layout.depthMm=depthMm;
+            var session=new LayoutSession();session.layout.Room=room;session.layout.RoomYawRadians=roomYawRadians;session.layout.widthMm=widthMm;session.layout.depthMm=depthMm;
             switch(id)
             {
                 case "starter-circle":Circle(session,1,0);break;

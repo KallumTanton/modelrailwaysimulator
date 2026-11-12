@@ -170,6 +170,7 @@ namespace ModelRailway
 
         public static ScenicProposal Propose(ScenicModel moving, LayoutSession session, double toleranceMm=80)
         {
+            if (moving.IsBufferStop || moving.IsSignal) return ProposeRailAccessory(moving,session);
             var p=new ScenicProposal { candidate=moving.Copy() };
             double best=toleranceMm,bestAngle=double.PositiveInfinity;
             foreach(var other in session.scenics.Where(o=>o.id!=moving.id))
@@ -188,7 +189,7 @@ namespace ModelRailway
             }
             if(p.targetId==null) {
                 p.candidate.baseMm=0;
-                if(p.candidate.Definition.socketType==null)
+                if(p.candidate.Definition.socketType==null && !p.candidate.IsSignal)
                     foreach(var platform in session.scenics.Where(o=>o.id!=moving.id&&o.Definition.visualKind=="platform"))
                     {
                         var local=(moving.Position-platform.Position).Rotate(-platform.yawRadians);
@@ -202,6 +203,18 @@ namespace ModelRailway
         {
             if(p==null)return "Move the object onto the board first.";
             if(!FitsBoard(p.candidate,session.layout))return "Footprint extends beyond the board.";
+            if (p.candidate.IsBufferStop || p.candidate.IsSignal)
+            {
+                var model = p.candidate;
+                if (!(model.RailMount is TrackCursor mount) || !session.layout.tracks.Contains(mount.track) ||
+                    mount.distanceMm < 0 || mount.distanceMm > mount.LengthMm)
+                    return model.IsSignal ? "Aim beside a track to snap the signal." : "Aim at a straight or curve to snap the buffer.";
+                if (model.IsSignal) return SignalClearanceFailure(model,session.layout);
+                if (mount.track.spec.IsPoint) return "Buffer stops fit straights and curves.";
+                return session.scenics.Any(s => s.id != model.id && s.IsBufferStop && s.RailMount.HasValue &&
+                    (s.RailMount.Value.Position3D - mount.Position3D).Length < model.Definition.lengthMm)
+                    ? "Another buffer occupies this part of the track." : null;
+            }
             if(p.targetId!=null) {
                 var owner=session.scenics.Find(o=>o.id==p.targetId);
                 var target=owner?.Definition.Sockets.FirstOrDefault(s=>s.id==p.targetSocketId);
@@ -222,7 +235,7 @@ namespace ModelRailway
             if(p==null)return false;p.reason=Validate(p,session);if(p.reason!=null)return false;
             var existing=session.scenics.Find(o=>o.id==p.candidate.id);
             if(existing==null)session.scenics.Add(p.candidate.Copy());
-            else {existing.xMm=p.candidate.xMm;existing.zMm=p.candidate.zMm;existing.yawRadians=p.candidate.yawRadians;existing.baseMm=p.candidate.baseMm;}
+            else {existing.xMm=p.candidate.xMm;existing.zMm=p.candidate.zMm;existing.yawRadians=p.candidate.yawRadians;existing.baseMm=p.candidate.baseMm;existing.RailMount=p.candidate.RailMount;existing.SignalSide=p.candidate.SignalSide;existing.ReverseFacing=p.candidate.ReverseFacing;}
             return true;
         }
         public static bool Snap(ScenicModel moving,IEnumerable<ScenicModel> placed,double toleranceMm=80)
@@ -234,9 +247,71 @@ namespace ModelRailway
         public static bool FitsBoard(ScenicModel model, LayoutModel layout)
         {
             var d=model.Definition;
-            if(d==null||!double.IsFinite(model.xMm)||!double.IsFinite(model.zMm)||!double.IsFinite(model.yawRadians)||!double.IsFinite(model.baseMm)||model.baseMm<0||model.baseMm>3000)return false;
-            double c=Math.Abs(Math.Cos(model.yawRadians)),s=Math.Abs(Math.Sin(model.yawRadians));
-            return Math.Abs(model.xMm)+(d.widthMm*c+d.lengthMm*s)/2<=layout.widthMm/2 && Math.Abs(model.zMm)+(d.widthMm*s+d.lengthMm*c)/2<=layout.depthMm/2;
+            var point = model.Position;
+            double yaw = model.YawRadians, height = model.BaseMm;
+            if(d==null||!double.IsFinite(point.x)||!double.IsFinite(point.z)||!double.IsFinite(yaw)||!double.IsFinite(height)||height < -1e-8||height>3000)return false;
+            double c=Math.Abs(Math.Cos(yaw)),s=Math.Abs(Math.Sin(yaw));
+            return Math.Abs(point.x)+(d.widthMm*c+d.lengthMm*s)/2<=layout.widthMm/2 && Math.Abs(point.z)+(d.widthMm*s+d.lengthMm*c)/2<=layout.depthMm/2;
+        }
+
+        public static ScenicProposal ProposeRailAccessory(ScenicModel moving, LayoutSession session, TrackPoint3? aim = null)
+        {
+            var p = new ScenicProposal { candidate = moving.Copy() };
+            p.candidate.RailMount = null;
+            p.candidate.baseMm = 0;
+            var pointer = p.candidate.Position;
+            bool signal = moving.IsSignal;
+            if (session.layout.NearestRoute(pointer,aim,out var at,signal?115:35,true,
+                track=>signal || !track.spec.IsPoint))
+            {
+                if (signal)
+                {
+                    var tangent = at.Tangent;
+                    p.candidate.SignalSide = MmPoint.Dot(pointer-at.Position,new MmPoint(tangent.z,-tangent.x)) < 0 ? -1 : 1;
+                }
+                else if (at.distanceMm == 0) at.forward = -1;
+                p.candidate.RailMount = at;
+            }
+            p.reason = Validate(p, session);
+            return p;
+        }
+
+        internal static double RunningClearance(TrackModel track,int route)
+        {
+            double radius = track.spec.MinimumRadius(route);
+            double clearance = RailwayCatalogue.Scale(track.spec.scaleId).gaugeMm / 2 + RailOuterOffsetBeyondGaugeMm;
+            foreach (var stock in RollingStockCatalogue.Parts)
+            {
+                if (stock.MinimumRadiusMm > radius + 1e-8) continue;
+                double half = stock.LengthMm / 2;
+                double throwMm = double.IsFinite(radius) ? half * half / (radius + Math.Sqrt(radius * radius - half * half)) : 0;
+                clearance = Math.Max(clearance,stock.ClearanceWidthMm/2 + throwMm);
+            }
+            return clearance + 5;
+        }
+
+        static string SignalClearanceFailure(ScenicModel signal, LayoutModel layout)
+        {
+            var centre = signal.Position;
+            double yaw = signal.YawRadians, baseMm = signal.BaseMm;
+            var footprintRadius = new MmPoint(signal.Definition.widthMm / 2,signal.Definition.lengthMm / 2).Length;
+            foreach (var track in layout.tracks)
+            for(int route=0;route<track.spec.RouteCount;route++)
+            {
+                double length = track.RouteLength(route), clearance = RunningClearance(track,route);
+                if ((track.origin-centre).Length > length+clearance+footprintRadius+5) continue;
+                int steps = Math.Max(1,(int)Math.Ceiling(length/5));
+                for(int i=0;i<=steps;i++)
+                {
+                    var sample = track.WorldPoint3(length*i/steps,route);
+                    if (sample.yMm > baseMm+signal.Definition.heightMm+6 || sample.yMm+56 < baseMm) continue;
+                    var local = (sample.Ground-centre).Rotate(-yaw);
+                    double x = Math.Max(0,Math.Abs(local.x)-signal.Definition.widthMm/2);
+                    double z = Math.Max(0,Math.Abs(local.z)-signal.Definition.lengthMm/2);
+                    if (x*x+z*z < clearance*clearance) return "Signal needs more running clearance beside "+track.spec.label+".";
+                }
+            }
+            return null;
         }
         public static bool Occupied(ScenicModel owner,ScenicSocket socket,IEnumerable<ScenicModel> placed,ScenicModel ignored)
         {

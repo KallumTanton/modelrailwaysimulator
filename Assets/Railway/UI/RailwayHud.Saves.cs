@@ -16,7 +16,7 @@ namespace ModelRailway
             saveWindow.anchorMin=saveWindow.anchorMax=new Vector2(0.5f,0.5f);saveWindow.pivot=new Vector2(0.5f,0.5f);saveWindow.anchoredPosition=Vector2.zero;
             Text("Save layout title",saveWindow,"SAVE LAYOUT",24,20,500,34,25,Palette.Accent);
             Button("Cancel save layout",saveWindow,"Cancel [Esc]",588,20,128,36,CloseModal);
-            Text("Save layout instructions",saveWindow,"Give this layout a name. Save overwrites the current name; Ctrl+click Save to create another named save.",24,68,692,48,15,Palette.Muted);
+            Text("Save layout instructions",saveWindow,"Give this layout a name.",24,68,692,48,15,Palette.Muted);
             Text("Layout name label",saveWindow,"LAYOUT NAME",24,126,692,24,13,Palette.Accent);
             saveNameInput=Input("Layout name",saveWindow,"",24,158,692);
             saveNameFeedback=Text("Save layout feedback",saveWindow,"",24,208,692,42,14,Palette.Fault);
@@ -32,7 +32,7 @@ namespace ModelRailway
             loadWindow.anchorMin=loadWindow.anchorMax=new Vector2(0.5f,0.5f);loadWindow.pivot=new Vector2(0.5f,0.5f);loadWindow.anchoredPosition=Vector2.zero;
             Text("Load layouts title",loadWindow,"LOAD A LAYOUT",24,20,560,34,25,Palette.Accent);
             Button("Close load layouts",loadWindow,"Close [Esc]",648,20,128,36,CloseModal);
-            Text("Load layouts instructions",loadWindow,"Select a saved layout to load. Loading replaces the current layout and can be undone.",24,64,752,34,15,Palette.Muted);
+            Text("Load layouts instructions",loadWindow,"Select a saved layout to open.",24,64,752,34,15,Palette.Muted);
             var scroll=ScrollArea("Saved layouts scroll",loadWindow,108);
             var scrollRect=(RectTransform)scroll.transform;scrollRect.anchorMin=scrollRect.anchorMax=new Vector2(0,1);scrollRect.pivot=new Vector2(0,1);
             scrollRect.anchoredPosition=new Vector2(24,-106);scrollRect.sizeDelta=new Vector2(752,458);

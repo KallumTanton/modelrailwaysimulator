@@ -65,14 +65,15 @@ namespace ModelRailway
                 if (anchor.HasValue)
                 {
                     var target = anchor.Value.Resolve(trial.layout);
-                    if (!target.HasValue || entryPort < 0 || entryPort >= placed.links.Length || target.Value.track.links[target.Value.end].HasValue)
+                    if (!target.HasValue || entryPort < 0 || entryPort >= placed.links.Length ||
+                        !trial.layout.CanConnectEnd(target.Value.track,target.Value.end))
                         return Reject(result, "The selected construction endpoint is no longer free.");
                     if (!Connect(trial, placed.End(entryPort), target.Value, result)) return result;
                 }
                 if (flexExit.HasValue)
                 {
                     var target = flexExit.Value.Resolve(trial.layout);
-                    if (!target.HasValue || target.Value.track.links[target.Value.end].HasValue)
+                    if (!target.HasValue || !trial.layout.CanConnectEnd(target.Value.track,target.Value.end))
                         return Reject(result, "The flex exit is no longer free.");
                     if ((placed.End(1).Position3D - target.Value.Position3D).Length > TrackFitting.GeometryToleranceMm)
                         return Reject(result, "The flex exit must meet its target exactly.");
@@ -84,7 +85,7 @@ namespace ModelRailway
                     if (placed.links[e].HasValue) continue;
                     var source = placed.End(e);
                     var targets = trial.layout.tracks.Where(t => t != placed)
-                        .SelectMany(t => Enumerable.Range(0, t.links.Length).Where(p => !t.links[p].HasValue).Select(t.End))
+                        .SelectMany(t => Enumerable.Range(0, t.links.Length).Where(p => trial.layout.CanConnectEnd(t,p)).Select(t.End))
                         .Where(t => Math.Abs(source.Position3D.yMm - t.Position3D.yMm) <= TrackFitting.GeometryToleranceMm &&
                             (source.Position3D - t.Position3D).Length <= IntentCaptureMm && TrackVector3.Dot(source.Outward3D,t.Outward3D) < -0.98)
                         .OrderBy(t => (source.Position3D - t.Position3D).Length).ThenBy(t => t.track.id, StringComparer.Ordinal).ThenBy(t => t.end).ToList();
@@ -142,6 +143,9 @@ namespace ModelRailway
             TrackCursor Remap(TrackCursor at) => new TrackCursor(map[at.track.id], at.distanceMm, at.forward, at.route);
             var stock = trial.Stock.ToDictionary(s => s.id); foreach (var s in session.Stock) if (s.placed) s.cursor = Remap(stock[s.id].cursor);
             var ramps = trial.ramps.ToDictionary(r => r.id); foreach (var ramp in session.ramps) ramp.cursor = Remap(ramps[ramp.id].cursor);
+            var accessories = trial.scenics.Where(s => s.RailMount.HasValue).ToDictionary(s => s.id);
+            foreach (var scenic in session.scenics)
+                if (accessories.TryGetValue(scenic.id,out var copy)) scenic.RailMount = Remap(copy.RailMount.Value);
             session.layout.lastFitting = new TrackFittingResult { success = true, adjusted = result.kind == PlacementKind.Fitted, message = result.message,
                 totalAdjustmentMm = session.layout.Component(candidate).Sum(t => t.jointAdjustmentsMm.Sum()) / 2 };
             result.preview = candidate; return result;

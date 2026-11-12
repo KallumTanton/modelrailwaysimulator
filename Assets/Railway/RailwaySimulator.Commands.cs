@@ -6,10 +6,43 @@ namespace ModelRailway
 {
     public sealed partial class RailwaySimulator
     {
-        void RebuildBoard(){foreach(Transform child in boardRoot){child.gameObject.SetActive(false);Destroy(child.gameObject);}RailVisual.Board(boardRoot,Layout);}
+        void RefreshRoom()
+        {
+            if(presentedRoom!=Layout.Room)
+            {
+                ClearGeometry(roomRoot);
+                presentedRoom=Layout.Room;
+                RailVisual.Room(roomRoot,presentedRoom);
+                viewCamera.backgroundColor=presentedRoom==RoomDefinition.Garden?RailVisual.GardenSky:Palette.Floor;
+            }
+            roomRoot.localRotation=Quaternion.Euler(0,(float)(Layout.RoomYawRadians*180/Math.PI),0);
+        }
+        void RebuildBoard()
+        {
+            RefreshRoom();
+            ClearGeometry(boardRoot);
+            RailVisual.Board(boardRoot,Layout);
+        }
+        public void RotateRoom(bool clockwise)
+        {
+            double yaw=RoomDefinition.Rotate(Layout.RoomYawRadians,clockwise);
+            if(!Layout.Room.FitsBoard(Layout.widthMm,Layout.depthMm,yaw))
+            {
+                Message="The board is too large for this room orientation. "+Layout.Room.BoardLimitsAt(yaw)+".";
+                return;
+            }
+            CancelPlacement();EndControlEdit();BeginEdit("Rotate room");
+            Layout.RoomYawRadians=yaw;
+            RefreshRoom();FinishEdit();hud.ShowBoardDimensions();
+            Message=Layout.Room.Name+" rotated.";
+        }
+        void ClearGeometry(Transform root)
+        {
+            foreach(Transform child in root){child.gameObject.SetActive(false);Destroy(child.gameObject);}
+        }
         public void ResizeBoard(double widthMm,double depthMm)
         {
-            CancelPlacement();if(!double.IsFinite(widthMm)||!double.IsFinite(depthMm)||widthMm<300||depthMm<300||widthMm>4500||depthMm>5500){Message="Garage board: width 300–4500 mm; depth 300–5500 mm.";return;}
+            CancelPlacement();if(!Layout.Room.FitsBoard(widthMm,depthMm,Layout.RoomYawRadians)){Message=Layout.Room.BoardLimitsAt(Layout.RoomYawRadians);return;}
             BeginEdit("Resize board");double w=Layout.widthMm,d=Layout.depthMm;Layout.widthMm=widthMm;Layout.depthMm=depthMm;
             if(Session.scenics.Any(s=>!ScenicSnapService.FitsBoard(s,Layout))||Layout.tracks.Any(t=>!Layout.Fits(t))||Session.controllers.Any(c=>Math.Abs(c.position.x)+70>widthMm/2||Math.Abs(c.position.z)+50>depthMm/2))
             {Layout.widthMm=w;Layout.depthMm=d;editBefore=null;Message="Existing objects would extend beyond the board.";return;}
@@ -27,13 +60,17 @@ namespace ModelRailway
         {
             CancelPlacement();EndControlEdit();
             if(string.IsNullOrEmpty(activeSaveId)){BeginSaveAs();return;}
+            TrySaveActive();
+        }
+        internal bool TrySaveActive()
+        {
             try
             {
                 if(!SaveStore.TryOverwrite(activeSaveId,LayoutPersistence.Serialize(Session),out var saved,out string error))
-                {Message=error??"Save failed.";return;}
-                activeSaveName=saved.name;hud.RefreshActiveSaveName();Message="Saved layout: "+activeSaveName+".";
+                {Message=error??"Save failed.";return false;}
+                activeSaveName=saved.name;hud.RefreshActiveSaveName();Message="Saved layout: "+activeSaveName+".";return true;
             }
-            catch(Exception e){Message="Save failed: "+e.Message;}
+            catch(Exception e){Message="Save failed: "+e.Message;return false;}
         }
         public void BeginSaveAs(){PrepareForModal();hud.OpenSaveNameDialog();}
         public bool CreateNamedSave(string name)
@@ -48,15 +85,15 @@ namespace ModelRailway
         }
         public void Load()
         {
-            PrepareForModal();hud.OpenLoadDialog();
+            hud.OpenPauseLoad();
         }
         public bool LoadNamedSave(string id)
         {
             try
             {
-                if(!SaveStore.TryLoad(id,out var saved,out string json,out string error)){Message="Load failed: "+(error??"Saved layout could not be read.");return false;}
-                var loaded=LayoutPersistence.Deserialize(json);PrepareForModal();BeginEdit("Load saved layout: "+saved.name,true);
-                Session=loaded;foreach(var c in Session.controllers)c.direction=TravelDirection.Off;selected.Clear();activeController=0;activeJob=null;RebuildBoard();
+                if(!WorkshopLaunch.TryReadSave(id,out var loaded,out var saved,out string error)){Message="Load failed: "+(error??"Saved layout could not be read.");return false;}
+                PrepareForModal();BeginEdit("Load saved layout: "+saved.name,true);
+                Session=loaded;selected.Clear();activeController=0;activeJob=null;RebuildBoard();ResetCamera();
                 activeSaveId=saved.id;activeSaveName=saved.name;FinishEdit();hud.ShowBoardDimensions();hud.RefreshActiveSaveName();Message="Loaded layout: "+activeSaveName+". Controllers are Off.";return true;
             }
             catch(Exception e){Message="Load failed: "+e.Message;return false;}
@@ -71,7 +108,7 @@ namespace ModelRailway
                 foreach(var controller in loaded.controllers)controller.direction=TravelDirection.Off;
                 PrepareForModal();BeginEdit("Start job: "+definition.title,true);
                 Session=loaded;activeSaveId=null;activeSaveName=null;selected.Clear();primarySelection=null;activeController=0;
-                activeJob=new OperatingJobProgress(definition,Session);RebuildBoard();FinishEdit();hud.ShowBoardDimensions();hud.RefreshActiveSaveName();hud.ShowTab("Jobs");
+                activeJob=new OperatingJobProgress(definition,Session);RebuildBoard();ResetCamera();FinishEdit();hud.ShowBoardDimensions();hud.RefreshActiveSaveName();hud.ShowTab("Jobs");
                 Message="Job ready: "+definition.title+". Follow the current instruction in Jobs.";return true;
             }
             catch(Exception e){Message="Could not start the job: "+e.Message;return false;}
@@ -91,7 +128,7 @@ namespace ModelRailway
             try
             {
                 double width=Math.Max(Layout.widthMm,template.minimumWidthMm),depth=Math.Max(Layout.depthMm,template.minimumDepthMm);
-                var created=LayoutTemplates.Build(id,width,depth);
+                var created=LayoutTemplates.Build(id,width,depth,Layout.Room,Layout.RoomYawRadians);
                 created.layout.fitting=Layout.fitting;
                 BeginEdit("Load template: "+template.label);
                 bool resize=width!=Layout.widthMm||depth!=Layout.depthMm;

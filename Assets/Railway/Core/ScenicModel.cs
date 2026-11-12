@@ -52,6 +52,13 @@ namespace ModelRailway
         };
         // Version-one dimensions remain frozen for version-seven saves.
         public static readonly ScenicDefinition[] Objects=LegacyObjects.Select(Modern).ToArray();
+        public static readonly ScenicDefinition BufferStop = new ScenicDefinition(
+            "buffer-stop", "Buffer stop", "Track accessories", 31, 23, 22, "buffer-stop", geometryId: "buffer-stop-v1");
+        public static readonly ScenicDefinition[] Signals =
+        {
+            new ScenicDefinition("signal-semaphore", "Semaphore signal", "Signals", 20, 57, 14, "signal-semaphore", geometryId: "signal-semaphore-v1"),
+            new ScenicDefinition("signal-light", "Three-aspect light signal", "Signals", 14, 52, 14, "signal-light", geometryId: "signal-light-v1")
+        };
         static ScenicDefinition Modern(ScenicDefinition d)
         {
             double w=d.widthMm,h=d.heightMm,l=d.lengthMm;
@@ -73,7 +80,8 @@ namespace ModelRailway
             return new ScenicDefinition(d.id,d.label,d.category,w,h,l,d.visualKind,d.socketType,"primitive-v2",sockets);
         }
         public static IEnumerable<string> Categories => Objects.Select(o => o.category).Distinct();
-        public static ScenicDefinition Find(string id) => Objects.FirstOrDefault(o => o.id == id);
+        public static ScenicDefinition Find(string id) => id == BufferStop.id ? BufferStop :
+            Signals.FirstOrDefault(o => o.id == id) ?? Objects.FirstOrDefault(o => o.id == id);
     }
 
     public sealed class ScenicModel
@@ -82,10 +90,32 @@ namespace ModelRailway
         public string definitionId;
         public double xMm, zMm, yawRadians, baseMm;
         public ScenicDefinition geometry;
+        public TrackCursor? RailMount { get; internal set; }
+        public int SignalSide { get; internal set; } = 1;
+        public bool ReverseFacing { get; internal set; }
+        public bool IsBufferStop => Definition?.visualKind == "buffer-stop";
+        public int AspectCount => Definition?.visualKind switch { "signal-semaphore" => 2, "signal-light" => 3, _ => 0 };
+        public bool IsSignal => AspectCount != 0;
+        public int SignalAspect { get; internal set; }
+        public string AspectLabel => SignalAspect == 0 ? "Stop" : SignalAspect == 1 && AspectCount == 3 ? "Caution" : "Clear";
+        public void CycleSignal() { if (IsSignal) SignalAspect = (SignalAspect + 1) % AspectCount; }
         public ScenicDefinition Definition => geometry;
         public ScenicModel(string definitionId, MmPoint position = default, double yawRadians = 0)
         { this.definitionId=definitionId; geometry=ScenicCatalogue.Find(definitionId); xMm=position.x; zMm=position.z; this.yawRadians=yawRadians; }
-        public ScenicModel Copy()=>new ScenicModel(definitionId,Position,yawRadians){id=id,geometry=geometry,baseMm=baseMm};
-        public MmPoint Position => new MmPoint(xMm, zMm);
+        public ScenicModel Copy()=>new ScenicModel(definitionId,new MmPoint(xMm,zMm),yawRadians)
+        {id=id,geometry=geometry,baseMm=baseMm,RailMount=RailMount,SignalSide=SignalSide,ReverseFacing=ReverseFacing,SignalAspect=SignalAspect};
+        public MmPoint Position
+        {
+            get
+            {
+                if (!(RailMount is TrackCursor at)) return new MmPoint(xMm,zMm);
+                var tangent = at.Tangent;
+                return IsSignal ? at.Position + new MmPoint(tangent.z,-tangent.x) *
+                    (SignalSide * (ScenicSnapService.RunningClearance(at.track,at.route) + Definition.widthMm / 2 + 2)) : at.Position;
+            }
+        }
+        public double BaseMm => RailMount?.Position3D.yMm ?? baseMm;
+        public double YawRadians => RailMount is TrackCursor at
+            ? Math.Atan2(at.Tangent.x,at.Tangent.z) + (ReverseFacing ? Math.PI : 0) : yawRadians;
     }
 }

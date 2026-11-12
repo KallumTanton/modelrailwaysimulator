@@ -13,6 +13,7 @@ namespace ModelRailway
     public static class RailVisual
     {
         public const double BoardTop = 1.012, RailTop = 1.018;
+        public static readonly Color GardenSky = new Color(0.62f, 0.75f, 0.78f);
         static readonly Dictionary<Color, Material> materials = new Dictionary<Color, Material>();
         public static Material Material(Color color)
         {
@@ -33,7 +34,14 @@ namespace ModelRailway
             go.transform.localRotation = Quaternion.LookRotation(b - a); return go;
         }
         public static void Tint(GameObject go, Color color) { foreach (var r in go.GetComponentsInChildren<Renderer>()) r.sharedMaterial = Material(color); }
-        public static void Room(Transform parent)
+        public static void Room(Transform parent, RoomDefinition room = null)
+        {
+            room ??= RoomDefinition.Garage;
+            if (room == RoomDefinition.Attic) Attic(parent, room);
+            else if (room == RoomDefinition.Garden) Garden(parent, room);
+            else Garage(parent);
+        }
+        static void Garage(Transform parent)
         {
             Shape("Garage floor · 5 x 6 m", parent, new Vector3(0,-0.06f,0), new Vector3(5,0.12f,6), Palette.Floor);
             Shape("Back wall", parent, new Vector3(0,1.4f,3), new Vector3(5,2.8f,0.12f), Palette.Wall);
@@ -49,6 +57,40 @@ namespace ModelRailway
             Shape("Tool cabinet", parent, new Vector3(-2.05f,0.48f,-1.8f), new Vector3(0.65f,0.96f,1.15f), Palette.Green);
             for(int i=0;i<4;i++) Shape("Drawer pull",parent,new Vector3(-1.7f,0.22f+i*0.20f,-1.8f),new Vector3(0.04f,0.025f,0.5f),Palette.Accent);
             Shape("Workshop lamp",parent,new Vector3(-2.1f,2.5f,-1),new Vector3(0.5f,0.06f,0.14f),Palette.Paper);
+        }
+        static void Attic(Transform parent, RoomDefinition room)
+        {
+            float width = (float)(room.WidthMm / 1000), depth = (float)(room.DepthMm / 1000);
+            float halfWidth = width / 2, halfDepth = depth / 2;
+            Shape("Attic floor", parent, new Vector3(0,-0.06f,0), new Vector3(width,0.12f,depth), Palette.Wood);
+            Shape("Knee wall", parent, new Vector3(-halfWidth,0.56f,0), new Vector3(0.1f,1.12f,depth), Palette.Wall);
+            Shape("Gable base", parent, new Vector3(0,0.56f,halfDepth), new Vector3(width,1.12f,0.1f), Palette.Wall);
+            Vector3 left = new Vector3(-halfWidth,1.12f,halfDepth);
+            Vector3 ridge = new Vector3(0,2.65f,halfDepth);
+            Vector3 right = new Vector3(halfWidth,1.12f,halfDepth);
+            Segment("Left gable rafter", parent, left, ridge, 0.15f, 0.14f, Palette.Sleeper);
+            Segment("Right gable rafter", parent, ridge, right, 0.15f, 0.14f, Palette.Sleeper);
+            Segment("Roof ridge", parent, ridge, new Vector3(0,2.65f,0.8f), 0.14f, 0.14f, Palette.Sleeper);
+            Shape("Attic window frame", parent, new Vector3(0,1.53f,halfDepth-0.02f), new Vector3(0.68f,0.69f,0.12f), Palette.Sleeper);
+            Shape("Attic window", parent, new Vector3(0,1.53f,halfDepth-0.09f), new Vector3(0.57f,0.58f,0.02f), GardenSky);
+        }
+        static void Garden(Transform parent, RoomDefinition room)
+        {
+            float width = (float)(room.WidthMm / 1000), depth = (float)(room.DepthMm / 1000);
+            float halfWidth = width / 2, halfDepth = depth / 2;
+            var lawn = new Color(0.34f,0.49f,0.27f);
+            Shape("Garden lawn", parent, new Vector3(0,-0.08f,0), new Vector3(width,0.16f,depth), lawn);
+            for (int rail=0;rail<3;rail++)
+            {
+                float height = 0.23f + rail*0.29f;
+                Shape("Back fence rail", parent, new Vector3(0,height,halfDepth), new Vector3(width,0.14f,0.08f), Palette.Wood);
+                Shape("Side fence rail", parent, new Vector3(-halfWidth,height,0), new Vector3(0.08f,0.14f,depth), Palette.Wood);
+            }
+            for (int post=0;post<=8;post++)
+            {
+                Shape("Back fence post", parent, new Vector3(-halfWidth+width*post/8,0.47f,halfDepth), new Vector3(0.11f,0.94f,0.11f), Palette.Sleeper);
+                if (post<8) Shape("Side fence post", parent, new Vector3(-halfWidth,0.47f,-halfDepth+depth*post/8), new Vector3(0.11f,0.94f,0.11f), Palette.Sleeper);
+            }
         }
         public static void Board(Transform parent, LayoutModel layout)
         {

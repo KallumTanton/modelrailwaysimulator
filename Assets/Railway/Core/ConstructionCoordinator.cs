@@ -41,7 +41,7 @@ namespace ModelRailway
         public bool Begin(LayoutModel layout, EndpointReference endpoint)
         {
             var end = endpoint.Resolve(layout);
-            if (!end.HasValue || end.Value.track.links[end.Value.end].HasValue) return false;
+            if (!end.HasValue || !layout.CanConnectEnd(end.Value.track,end.Value.end)) return false;
             Active = true; Endpoint = endpoint; lastPointId = null; BranchContinuation = false;
             GradeMode = TrackGradeMode.Level; ResetFlex(); ResetPreview(); return true;
         }
@@ -88,7 +88,7 @@ namespace ModelRailway
                 for (int offset = 1; offset < point.links.Length; offset++)
                 {
                     int port = (Math.Max(0, current) + offset) % point.links.Length;
-                    if (port == current || point.links[port].HasValue) continue;
+                    if (port == current || !layout.CanConnectEnd(point,port)) continue;
                     Endpoint = new EndpointReference(point.id, port); BranchContinuation = port == 2; ResetPreview(); return true;
                 }
                 return false;
@@ -101,7 +101,7 @@ namespace ModelRailway
         {
             if (!Active || !Endpoint.HasValue || (!FlexMode && Selected == null)) return Assessment = null;
             var target = Endpoint.Value.Resolve(session.layout);
-            if (!target.HasValue || target.Value.track.links[target.Value.end].HasValue)
+            if (!target.HasValue || !session.layout.CanConnectEnd(target.Value.track,target.Value.end))
             { Endpoint = null; ResetPreview(); return null; }
             string state = LayoutPersistence.Serialize(session);
             if (Assessment != null && state == cachedState) return Assessment;

@@ -23,7 +23,7 @@ namespace ModelRailway
     }
     public static partial class LayoutPersistence
     {
-        const int Version = 12;
+        const int Version = 16;
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         static string N(double value)
         {
@@ -42,7 +42,8 @@ namespace ModelRailway
         public static string Serialize(LayoutSession session)
         {
             var b = new StringBuilder();
-            b.Append("{\"version\":").Append(Version).Append(",\"units\":\"mm\",\"room\":\"garage\",\"widthMm\":").Append(N(session.layout.widthMm))
+            b.Append("{\"version\":").Append(Version).Append(",\"units\":\"mm\",\"room\":").Append(Q(session.layout.Room.Id))
+             .Append(",\"roomYawRadians\":").Append(N(session.layout.RoomYawRadians)).Append(",\"widthMm\":").Append(N(session.layout.widthMm))
              .Append(",\"depthMm\":").Append(N(session.layout.depthMm)).Append(",\"boardThicknessMm\":12,\"legHeightMm\":1000,\"tracks\":[");
             bool comma = false;
             foreach (var t in session.layout.tracks)
@@ -108,7 +109,13 @@ namespace ModelRailway
             {
                 if(comma)b.Append(',');comma=true;
                 b.Append("{\"id\":").Append(Q(scenic.id)).Append(",\"definitionId\":").Append(Q(scenic.definitionId))
-                 .Append(",\"xMm\":").Append(N(scenic.xMm)).Append(",\"zMm\":").Append(N(scenic.zMm)).Append(",\"yawRadians\":").Append(N(scenic.yawRadians));WriteScenicGeometry(b,scenic);b.Append('}');
+                 .Append(",\"xMm\":").Append(N(scenic.Position.x)).Append(",\"zMm\":").Append(N(scenic.Position.z)).Append(",\"yawRadians\":").Append(N(scenic.YawRadians));
+                if (scenic.IsSignal) b.Append(",\"signalAspect\":").Append(scenic.SignalAspect);
+                if (scenic.RailMount is TrackCursor mount)
+                    b.Append(",\"railTrack\":").Append(Q(mount.track.id)).Append(",\"railRoute\":").Append(mount.route)
+                     .Append(",\"railDistanceMm\":").Append(N(mount.distanceMm)).Append(",\"railForward\":").Append(mount.forward)
+                     .Append(",\"signalSide\":").Append(scenic.SignalSide).Append(",\"reverseFacing\":").Append(scenic.ReverseFacing?"true":"false");
+                WriteScenicGeometry(b,scenic);b.Append('}');
             }
             b.Append("],\"couplings\":[");comma=false;
             foreach(var link in session.couplings)
@@ -142,7 +149,7 @@ namespace ModelRailway
             b.Append("]}");
         }
 
-        public class Document { public FittingSettingsRecord fitting; public int version; public string units, room; public double widthMm, depthMm, boardThicknessMm, legHeightMm; public TrackRecord[] tracks; public ControllerRecord[] controllers; public LocoRecord[] locomotives, wagons; public RampRecord[] ramps; public ScenicRecord[] scenics; public CouplingRecord[] couplings; public MeasurementRecord[] measurements; public DiagnosticRecord diagnostics; }
+        public class Document { public FittingSettingsRecord fitting; public int version; public string units, room; public double roomYawRadians, widthMm, depthMm, boardThicknessMm, legHeightMm; public TrackRecord[] tracks; public ControllerRecord[] controllers; public LocoRecord[] locomotives, wagons; public RampRecord[] ramps; public ScenicRecord[] scenics; public CouplingRecord[] couplings; public MeasurementRecord[] measurements; public DiagnosticRecord diagnostics; }
         public class MeasurementRecord { public string id,label,aTrack,bTrack,aKind,bKind; public int aRoute,bRoute,aEndpoint,bEndpoint; public double aDistanceMm,bDistanceMm,aXmm,aZmm,bXmm,bZmm; }
         public class DiagnosticRecord { public double trackThresholdMm,edgeThresholdMm; }
         public class TrackRecord { public FlexRecord flex; public GradeRecord grade; public TrackFittingProfile fittingOverride; public double[] jointAdjustmentsMm; public string trackSystemId, catalogueId; public string id, specId, scaleId, link0, link1,link2,frogType,geometryId; public double gaugeMm, straightMm, radiusMm, angleDegrees, xMm, yMm, zMm, yawRadians,toeLeadMm,heelOffsetMm,branchTailMm; public int end0, end1,end2,hand,selectedRoute,supportSleeperInterval; }
@@ -151,7 +158,7 @@ namespace ModelRailway
         public class ControllerRecord { public string id, feeder; public double xMm, zMm, throttle; public int polarity, direction; }
         public class LocoRecord { public string id, kind, scaleId, track; public double distanceMm,speedMmPerSecond; public int forward,route; public BogieRecord[] bogies; }
         public class RampRecord { public string id, track; public double distanceMm, lengthMm; public bool raised; }
-        public class ScenicRecord { public string id, definitionId; public double xMm,zMm,yawRadians,baseMm; public ScenicGeometryRecord geometry; }
+        public class ScenicRecord { public string id, definitionId, bufferTrack, railTrack; public int bufferPort, signalAspect, railRoute, railForward, signalSide; public bool reverseFacing; public double xMm,zMm,yawRadians,baseMm,railDistanceMm; public ScenicGeometryRecord geometry; }
         public class CouplingRecord { public string a,b; public int endA,endB; public bool tension; }
         public class BogieRecord { public int wheels; public bool pivoting; public double offsetMm, axleSpacingMm, wheelRadiusMm; }
         static void ReadRunningGear(RollingStockModel stock, BogieRecord[] records, int version)
@@ -175,11 +182,15 @@ namespace ModelRailway
         {
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
             var d = (Document)new DataContractJsonSerializer(typeof(Document)).ReadObject(stream);
-            Require(d != null && d.version>=1 && d.version<=Version && d.units == "mm" && d.room == "garage", "Unsupported layout format, units or room.");
-            Require(Finite(d.widthMm) && Finite(d.depthMm) && d.widthMm >= 300 && d.widthMm <= 4500 && d.depthMm >= 300 && d.depthMm <= 5500, "Board dimensions exceed garage.");
+            Require(d != null && d.version>=1 && d.version<=Version && d.units == "mm", "Unsupported layout format or units.");
+            var room = RoomDefinition.Find(d.room);
+            Require(room != null && (d.version >= 15 || room == RoomDefinition.Garage), "Unsupported room.");
+            double roomYaw = d.version >= 16 ? d.roomYawRadians : 0;
+            Require(RoomDefinition.QuarterTurns(roomYaw) >= 0, "Invalid room orientation.");
+            Require(room.FitsBoard(d.widthMm, d.depthMm, roomYaw), "Board dimensions exceed " + room.Name + ".");
             Require(d.boardThicknessMm == 12 && d.legHeightMm == 1000, "Unsupported board construction.");
             Require(d.tracks != null && d.tracks.Length <= 5000, "Invalid track collection.");
-            var session = new LayoutSession(); session.layout.widthMm = d.widthMm; session.layout.depthMm = d.depthMm;
+            var session = new LayoutSession(); session.layout.Room = room; session.layout.RoomYawRadians = roomYaw; session.layout.widthMm = d.widthMm; session.layout.depthMm = d.depthMm;
             if(d.version>=6)
             {
                 if(d.diagnostics!=null){Require(Finite(d.diagnostics.trackThresholdMm)&&d.diagnostics.trackThresholdMm>=0&&Finite(d.diagnostics.edgeThresholdMm)&&d.diagnostics.edgeThresholdMm>=0,"Invalid planning thresholds.");session.layout.trackClearanceThresholdMm=d.diagnostics.trackThresholdMm;session.layout.edgeClearanceThresholdMm=d.diagnostics.edgeThresholdMm;}
@@ -283,7 +294,32 @@ namespace ModelRailway
                 var definition=ReadScenicGeometry(r,d.version);
                 Require(!string.IsNullOrEmpty(r.id)&&ids.Add(r.id)&&definition!=null,"Unknown scenic object or duplicate identity.");
                 var scenic=new ScenicModel(r.definitionId,new MmPoint(r.xMm,r.zMm),r.yawRadians){id=r.id,geometry=definition,baseMm=r.baseMm};
-                Require(Finite(scenic.baseMm)&&scenic.baseMm>=0&&scenic.baseMm<=3000&&ScenicSnapService.FitsBoard(scenic,session.layout),"A scenic object extends beyond the board or has an invalid pose.");
+                if (scenic.IsSignal)
+                {
+                    Require(r.signalAspect >= 0 && r.signalAspect < scenic.AspectCount, "Invalid signal aspect.");
+                    scenic.SignalAspect = r.signalAspect;
+                }
+                if (d.version >= 14 && r.railTrack != null)
+                {
+                    Require((scenic.IsBufferStop || scenic.IsSignal) && map.ContainsKey(r.railTrack), "Invalid scenic track reference.");
+                    var track = map[r.railTrack];
+                    Require(r.railRoute >= 0 && r.railRoute < track.spec.RouteCount &&
+                        Finite(r.railDistanceMm) && r.railDistanceMm >= 0 && r.railDistanceMm <= track.RouteLength(r.railRoute) &&
+                        (r.railForward == 1 || r.railForward == -1) && (r.signalSide == 1 || r.signalSide == -1), "Invalid scenic track mount.");
+                    scenic.RailMount = new TrackCursor(track,r.railDistanceMm,r.railForward,r.railRoute);
+                    scenic.SignalSide = r.signalSide;
+                    scenic.ReverseFacing = r.reverseFacing;
+                }
+                else if (scenic.IsBufferStop)
+                {
+                    Require(d.version == 13 && r.bufferTrack != null && map.ContainsKey(r.bufferTrack), "A buffer stop needs a track mount.");
+                    var track = map[r.bufferTrack];
+                    Require(r.bufferPort >= 0 && r.bufferPort < track.links.Length, "Invalid legacy buffer port.");
+                    int route = r.bufferPort == 2 ? 1 : 0;
+                    scenic.RailMount = new TrackCursor(track,r.bufferPort == 0 ? 0 : track.RouteLength(route),r.bufferPort == 0 ? -1 : 1,route);
+                }
+                Require(Finite(scenic.baseMm)&&scenic.baseMm >= (scenic.RailMount.HasValue ? -TrackFitting.GeometryToleranceMm : 0)
+                    &&scenic.baseMm<=3000&&ScenicSnapService.FitsBoard(scenic,session.layout),"A scenic object extends beyond the board or has an invalid pose.");
                 session.scenics.Add(scenic);
             }
             var stockMap=session.Stock.ToDictionary(s=>s.id);

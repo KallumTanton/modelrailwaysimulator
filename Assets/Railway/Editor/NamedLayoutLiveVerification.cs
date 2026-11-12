@@ -17,7 +17,8 @@ namespace ModelRailway.Editor
             hud.CloseModal();Check(!hud.ModalOpen,"Save dialog cancels cleanly");
             sim.Load();Check(hud.ModalOpen,"Load opens the saved layouts list");
             Check(hud.transform.Find("Workshop UI/Load layouts modal")?.gameObject.activeSelf==true,"Load dialog is visible above the workshop");
-            hud.CloseModal();Check(!hud.ModalOpen,"Load dialog closes cleanly");
+            hud.CloseModal();Check(hud.transform.Find("Workshop UI/Pause menu")?.gameObject.activeSelf==true,"Load returns to the pause menu");
+            hud.CloseModal();Check(!hud.ModalOpen&&!RailwaySimulator.IsPaused,"Closing pause resumes the workshop");
             return "PASS: "+checks+" live named-save dialog assertions.";
         }
     }

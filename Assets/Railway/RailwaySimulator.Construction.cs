@@ -24,13 +24,13 @@ namespace ModelRailway
             if (Construction.Active) { EndConstruction(); return; }
             var selectedTrack = SelectedTrack; CancelPlacement(); Construction.Start();
             if (selectedTrack != null)
-                for (int e = 0; e < selectedTrack.links.Length; e++) if (!selectedTrack.links[e].HasValue) { Construction.Begin(Layout, new EndpointReference(selectedTrack.id, e)); break; }
+                for (int e = 0; e < selectedTrack.links.Length; e++) if (Layout.CanConnectEnd(selectedTrack,e)) { Construction.Begin(Layout, new EndpointReference(selectedTrack.id, e)); break; }
             RefreshConstruction(); Message = ConstructionStatus;
         }
         public bool BeginConstruction(string trackId, int port)
         {
             var endpoint = new EndpointReference(trackId, port); var end = endpoint.Resolve(Layout);
-            if (!end.HasValue || end.Value.track.links[port].HasValue) { Message = "Choose a free endpoint."; return false; }
+            if (!end.HasValue || !Layout.CanConnectEnd(end.Value.track,port)) { Message = "Choose a free endpoint."; return false; }
             CancelPlacement(); Construction.Begin(Layout, endpoint); RefreshConstruction(); return true;
         }
         public void EndConstruction()
@@ -83,7 +83,7 @@ namespace ModelRailway
             TrackEnd? nearest = null; double distance = 14, depth = double.PositiveInfinity;
             foreach (var track in Layout.tracks) for (int e = 0; e < track.links.Length; e++)
             {
-                if (track.links[e].HasValue) continue;
+                if (!Layout.CanConnectEnd(track,e)) continue;
                 var end = track.End(e);
                 var marker = end.Position3D.Render(1.034);
                 var plane = new Plane(Vector3.up, marker);

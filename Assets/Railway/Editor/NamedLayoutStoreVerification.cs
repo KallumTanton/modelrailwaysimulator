@@ -40,11 +40,30 @@ namespace ModelRailway.Editor
                 Check(store.TryCreate("Shunting plan",original,out var second,out error)&&second.id!=first.id,"Save As creates a separate identity");
                 Check(store.List().Count==2,"Save As retains the previous layout");
 
-                File.WriteAllText(legacy,original);
+                string version14=original.Replace("\"version\":16","\"version\":14").Replace(",\"roomYawRadians\":0","");
+                File.WriteAllText(legacy,version14);
                 Check(store.List().Any(x=>x.id==NamedLayoutStore.LegacyId&&x.isLegacy),"Existing unwrapped garage save remains available");
-                Check(store.TryLoad(NamedLayoutStore.LegacyId,out var legacyInfo,out loaded,out error)&&loaded==original&&legacyInfo.isLegacy,"Legacy layout loads without migration loss");
+                Check(store.TryLoad(NamedLayoutStore.LegacyId,out var legacyInfo,out loaded,out error)&&loaded==version14&&legacyInfo.isLegacy,"Legacy layout loads without migration loss");
+                Check(LayoutPersistence.Deserialize(loaded).layout.Room==RoomDefinition.Garage,"Version 14 still opens in the Garage");
                 Check(store.TryOverwrite(NamedLayoutStore.LegacyId,changed,out updated,out error)&&updated.name=="Garage layout","Saving a loaded legacy layout names and overwrites that slot");
                 Check(store.TryLoad(NamedLayoutStore.LegacyId,out _,out loaded,out error)&&loaded==changed,"Wrapped legacy slot reloads correctly");
+
+                foreach(var room in new[]{RoomDefinition.Attic,RoomDefinition.Garden})
+                {
+                    double width=room.MaximumBoardWidthMm-0.123456789,depth=room.MaximumBoardDepthMm;
+                    var defaultOrientation=LayoutTemplates.Build("starter-circle",width,depth,room);
+                    string v15=LayoutPersistence.Serialize(defaultOrientation).Replace("\"version\":16","\"version\":15").Replace(",\"roomYawRadians\":0","");
+                    Check(LayoutPersistence.Deserialize(v15).layout.RoomYawRadians==0,"Version 15 defaults to the original room orientation");
+                    double yaw=RoomDefinition.Rotate(0,true);
+                    var inRoom=LayoutTemplates.Build("starter-circle",depth,width,room,yaw);
+                    string roomJson=LayoutPersistence.Serialize(inRoom);
+                    Check(store.TryCreate(room.Name,roomJson,out var roomSave,out error),"Room save: "+error);
+                    Check(store.TryLoad(roomSave.id,out _,out loaded,out error),"Room reload: "+error);
+                    var restored=LayoutPersistence.Deserialize(loaded);
+                    Check(restored.layout.Room==room&&restored.layout.RoomYawRadians==yaw&&LayoutPersistence.Serialize(restored)==roomJson,"Room, rotation, board and track round-trip exactly");
+                    Check(RoomDefinition.Rotate(yaw,false)==0&&RoomDefinition.Rotate(0,false)==3*RoomDefinition.QuarterTurnRadians,"Room rotations wrap in both directions");
+                    Check(!room.FitsBoard(room.MaximumBoardWidthMm+0.001,depth)&&!room.FitsBoard(width,double.NaN),"Room rejects oversized and non-finite dimensions");
+                }
 
                 var history=new LayoutHistory();history.RecordWithSaveContext("Load saved layout","before","after","a","Alpha","b","Beta");
                 Check(history.Undo()=="before"&&history.LastTransition.beforeSaveId=="a","Undo retains the previous active save identity");

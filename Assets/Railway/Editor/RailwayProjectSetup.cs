@@ -3,11 +3,51 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using TMPro;
 namespace ModelRailway.Editor
 {
     public static class RailwayProjectSetup
     {
+        const string StartMenuScene = WorkshopLaunch.StartMenuScene;
+
+        [MenuItem("Railway/Create start menu scene")]
+        public static void CreateStartMenuScene()
+        {
+            if(EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new System.InvalidOperationException("Stop Play mode before creating a scene.");
+            if(!AssetDatabase.LoadAssetAtPath<SceneAsset>(StartMenuScene))
+            {
+                var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset");
+                if(!font)throw new System.InvalidOperationException("Import TMP essentials before creating the scene.");
+                var previous = SceneManager.GetActiveScene();
+                var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+                SceneManager.SetActiveScene(scene);
+                var menu = new GameObject("Railway start menu").AddComponent<RailwayStartMenu>();
+                menu.uiFont = font;
+                var camera = new GameObject("Menu camera").AddComponent<Camera>();
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.backgroundColor = Palette.Ink;
+                camera.cullingMask = 0;
+                camera.gameObject.AddComponent<AudioListener>();
+                EditorSceneManager.SaveScene(scene, StartMenuScene);
+                if(previous.IsValid())SceneManager.SetActiveScene(previous);
+                EditorSceneManager.CloseScene(scene, true);
+            }
+            ConfigureBuildScenes();
+        }
+
+        static void ConfigureBuildScenes()
+        {
+            var scenes = new[]
+            {
+                new EditorBuildSettingsScene(StartMenuScene, true),
+                new EditorBuildSettingsScene(WorkshopLaunch.WorkshopScene, true)
+            };
+            EditorBuildSettings.scenes = scenes.Concat(EditorBuildSettings.scenes.Where(scene =>
+                scene.path != StartMenuScene && scene.path != WorkshopLaunch.WorkshopScene)).ToArray();
+        }
+
         [MenuItem("Railway/Create workshop scene")]
         public static void CreateScene()
         {
@@ -34,8 +74,8 @@ namespace ModelRailway.Editor
             foreach(var material in preview.GetComponentsInChildren<Renderer>().SelectMany(r=>r.sharedMaterials).Distinct())
                 if(!AssetDatabase.Contains(material))AssetDatabase.CreateAsset(material,"Assets/Railway/Materials/Palette-"+ColorUtility.ToHtmlStringRGBA(material.color)+".mat");
             Directory.CreateDirectory("Assets/Railway/Scenes");
-            EditorSceneManager.SaveScene(scene,"Assets/Railway/Scenes/Garage.unity");
-            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene("Assets/Railway/Scenes/Garage.unity",true)};
+            EditorSceneManager.SaveScene(scene,WorkshopLaunch.WorkshopScene);
+            CreateStartMenuScene();
             PlayerSettings.productName="Model Railway Workshop";
             PlayerSettings.companyName="ModelRailwaySimulator";
             PlayerSettings.defaultScreenWidth=1600;PlayerSettings.defaultScreenHeight=900;

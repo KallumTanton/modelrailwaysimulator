@@ -53,6 +53,8 @@ namespace ModelRailway
             Button("Apply exact pose",trackControls,"Apply exact pose",14,235,292,30,()=>
             {if(Number(poseX.text,out double x)&&Number(poseZ.text,out double z)&&Number(poseYaw.text,out double yaw))sim.ApplyPose(x,z,yaw);else sim.SetMessage("Enter finite decimal measurements.");});
             elevateButton=Button("Elevate selection",trackControls,"Elevate selected track",14,272,292,32,sim.BeginLift);
+            Text("Track accessories",trackControls,"TRACK ACCESSORIES",14,318,292,24,16,Palette.Accent);
+            DragButton(trackControls,"Buffer stop\n<size=12>Snaps along straights and curves</size>",348,()=>sim.BeginScenic(ScenicCatalogue.BufferStop.id)).name="Track buffer stop";
             RefreshCatalogue();
         }
         public void SetCatalogueFilter(string filter)
