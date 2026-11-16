@@ -60,7 +60,7 @@ namespace ModelRailway
             {proposal.reason="The crossing base extends beyond the board.";return proposal;}
 
             LayoutSession trial;
-            try{trial=LayoutPersistence.Deserialize(LayoutPersistence.Serialize(session));}
+            try{trial=LayoutPersistence.CopyForGeometry(session);}
             catch(InvalidDataException e){proposal.reason="Existing layout needs attention: "+e.Message;return proposal;}
             trial.layout.tracks.AddRange(tracks);
             trial.scenics.Add(crossing);

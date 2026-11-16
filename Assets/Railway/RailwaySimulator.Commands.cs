@@ -44,7 +44,7 @@ namespace ModelRailway
         {
             CancelPlacement();if(!Layout.Room.FitsBoard(widthMm,depthMm,Layout.RoomYawRadians)){Message=Layout.Room.BoardLimitsAt(Layout.RoomYawRadians);return;}
             BeginEdit("Resize board");double w=Layout.widthMm,d=Layout.depthMm;Layout.widthMm=widthMm;Layout.depthMm=depthMm;
-            if(Session.scenics.Any(s=>!ScenicSnapService.FitsBoard(s,Layout))||Layout.tracks.Any(t=>!Layout.Fits(t))||Session.controllers.Any(c=>Math.Abs(c.position.x)+70>widthMm/2||Math.Abs(c.position.z)+50>depthMm/2))
+            if(Session.landscapes.Any(c=>!c.Fits(Layout))||Session.scenics.Any(s=>!ScenicSnapService.FitsBoard(s,Layout))||Layout.tracks.Any(t=>!Layout.Fits(t))||Session.controllers.Any(c=>Math.Abs(c.position.x)+70>widthMm/2||Math.Abs(c.position.z)+50>depthMm/2))
             {Layout.widthMm=w;Layout.depthMm=d;editBefore=null;Message="Existing objects would extend beyond the board.";return;}
             RebuildBoard();FinishEdit();Message=$"Hardwood board: {widthMm:0.###} × {depthMm:0.###} × 12 mm. Legs: 1000 mm.";
         }
@@ -123,7 +123,7 @@ namespace ModelRailway
             var template=LayoutTemplates.Find(id);
             if(template==null){Message="Unknown layout template.";return false;}
             PrepareForModal();
-            if(!replaceExisting&&(Layout.tracks.Count>0||Session.controllers.Count>0||Session.Stock.Any()||Session.ramps.Count>0||Session.scenics.Count>0))
+            if(!replaceExisting&&(Layout.tracks.Count>0||Session.controllers.Count>0||Session.Stock.Any()||Session.ramps.Count>0||Session.scenics.Count>0||Session.landscapes.Count>0))
             {Message="Demo requires an empty board. Open Room > Templates to replace the layout with undo.";return false;}
             try
             {

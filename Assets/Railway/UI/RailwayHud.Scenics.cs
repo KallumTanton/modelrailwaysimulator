@@ -24,7 +24,8 @@ namespace ModelRailway
                 Button("Scenic category "+category,scenicCategories,category,14,88+row*56,292,46,()=>ShowScenicCategory(chosen),Palette.Panel);
                 row++;
             }
-            Button("Scenic snap help",scenicCategories,"Platform socket placement help",14,500,292,42,()=>sim.SetMessage("Socket proposals capture within 80 mm; amber is ready, red is rejected. High ramp ends join straight platforms. Q/R rotates; Esc cancels."),Palette.Green);
+            Button("Landscape Canvas", scenicCategories, "Landscape Canvas", 14, 484, 292, 34, ShowLandscape, Palette.Green);
+            Button("Scenic snap help",scenicCategories,"Platform socket placement help",14,522,292,34,()=>sim.SetMessage("Socket proposals capture within 80 mm; amber is ready, red is rejected. High ramp ends join straight platforms. Q/R rotates; Esc cancels."),Palette.Panel);
 
             var picker=Rect("Scenic object page",parent,0,0,320,560);
             Button("Back to scenic categories",picker,"‹  Categories",14,0,128,34,ShowScenicCategories);

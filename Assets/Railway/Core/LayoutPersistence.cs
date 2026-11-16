@@ -18,12 +18,15 @@ namespace ModelRailway
         public List<WagonModel> wagons = new List<WagonModel>();
         public List<UncouplingRampModel> ramps = new List<UncouplingRampModel>();
         public List<ScenicModel> scenics = new List<ScenicModel>();
+        public readonly List<LandscapeCanvas> landscapes = new List<LandscapeCanvas>();
         public List<CouplerLink> couplings = new List<CouplerLink>();
         public IEnumerable<RollingStockModel> Stock => locomotives.Cast<RollingStockModel>().Concat(wagons);
     }
     public static partial class LayoutPersistence
     {
-        const int Version = 18;
+        const int Version = 20;
+        const int VersionWithLandscape = 19;
+        const int VersionWithoutLandscape = 18;
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         static string N(double value)
         {
@@ -39,10 +42,23 @@ namespace ModelRailway
             }return b.Append('"').ToString();
         }
         // Do not use JsonUtility.ToJson for authoritative double output: emit round-trip numeric text explicitly.
-        public static string Serialize(LayoutSession session)
+        public static string Serialize(LayoutSession session) => Serialize(session, true);
+
+        internal static LayoutSession CopyForGeometry(LayoutSession session)
         {
+            var copy = Deserialize(Serialize(session, false));
+            copy.landscapes.AddRange(session.landscapes);
+            return copy;
+        }
+
+        static string Serialize(LayoutSession session, bool includeLandscape)
+        {
+            bool writeTerrain = includeLandscape && session.landscapes.Count > 0;
+            int version = writeTerrain
+                ? session.landscapes.Any(c => !c.Center.Equals(c.GridCenter)) ? Version : VersionWithLandscape
+                : VersionWithoutLandscape;
             var b = new StringBuilder();
-            b.Append("{\"version\":").Append(Version).Append(",\"units\":\"mm\",\"room\":").Append(Q(session.layout.Room.Id))
+            b.Append("{\"version\":").Append(version).Append(",\"units\":\"mm\",\"room\":").Append(Q(session.layout.Room.Id))
              .Append(",\"roomYawRadians\":").Append(N(session.layout.RoomYawRadians)).Append(",\"widthMm\":").Append(N(session.layout.widthMm))
              .Append(",\"depthMm\":").Append(N(session.layout.depthMm)).Append(",\"boardThicknessMm\":12,\"legHeightMm\":1000,\"tracks\":[");
             bool comma = false;
@@ -137,7 +153,9 @@ namespace ModelRailway
                 b.Append("{\"id\":").Append(Q(m.id)).Append(",\"label\":").Append(Q(m.label));
                 WriteAnchorFields(b,m.a,"a",session.layout); WriteAnchorFields(b,m.b,"b",session.layout); b.Append('}');
             }
-            return b.Append("]}").ToString();
+            b.Append(']');
+            if (writeTerrain) WriteLandscapes(b, session.landscapes);
+            return b.Append('}').ToString();
         }
         static void WriteStock(StringBuilder b,RollingStockModel stock)
         {
@@ -155,7 +173,7 @@ namespace ModelRailway
             b.Append("]}");
         }
 
-        public class Document { public FittingSettingsRecord fitting; public int version; public string units, room; public double roomYawRadians, widthMm, depthMm, boardThicknessMm, legHeightMm; public TrackRecord[] tracks; public ControllerRecord[] controllers; public LocoRecord[] locomotives, wagons; public RampRecord[] ramps; public ScenicRecord[] scenics; public CouplingRecord[] couplings; public MeasurementRecord[] measurements; public DiagnosticRecord diagnostics; }
+        public class Document { public FittingSettingsRecord fitting; public int version; public string units, room; public double roomYawRadians, widthMm, depthMm, boardThicknessMm, legHeightMm; public TrackRecord[] tracks; public ControllerRecord[] controllers; public LocoRecord[] locomotives, wagons; public RampRecord[] ramps; public ScenicRecord[] scenics; public CouplingRecord[] couplings; public MeasurementRecord[] measurements; public DiagnosticRecord diagnostics; public LandscapeRecord[] landscapes; }
         public class MeasurementRecord { public string id,label,aTrack,bTrack,aKind,bKind; public int aRoute,bRoute,aEndpoint,bEndpoint; public double aDistanceMm,bDistanceMm,aXmm,aZmm,bXmm,bZmm; }
         public class DiagnosticRecord { public double trackThresholdMm,edgeThresholdMm; }
         public class TrackRecord { public FlexRecord flex; public GradeRecord grade; public TrackFittingProfile fittingOverride; public double[] jointAdjustmentsMm; public string trackSystemId, catalogueId; public string id, specId, scaleId, link0, link1,link2,frogType,geometryId; public double gaugeMm, straightMm, radiusMm, angleDegrees, xMm, yMm, zMm, yawRadians,toeLeadMm,heelOffsetMm,branchTailMm; public int end0, end1,end2,hand,selectedRoute,supportSleeperInterval; }
@@ -353,6 +371,7 @@ namespace ModelRailway
                 session.couplings.Add(new CouplerLink(a,r.endA,b,r.endB){tension=r.tension});
             }
             ReadMeasurements(d,session);
+            if (d.version >= VersionWithLandscape) ReadLandscapes(d.landscapes, session, ids, d.version);
             return session;
         }
         public static string ConstructionCsv(LayoutModel layout)

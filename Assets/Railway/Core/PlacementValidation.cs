@@ -51,7 +51,7 @@ namespace ModelRailway
             if (!session.layout.Fits(candidate)) return Reject(result, "Track would extend beyond the board.");
             if (session.layout.tracks.Any(t => t.id == candidate.id)) return Reject(result, "This track is already placed.");
             LayoutSession trial;
-            try { trial = LayoutPersistence.Deserialize(LayoutPersistence.Serialize(session)); }
+            try { trial = LayoutPersistence.CopyForGeometry(session); }
             catch (InvalidDataException e) { return Reject(result, "Existing layout needs attention: " + e.Message); }
             var placed = new TrackModel(candidate.spec, candidate.origin, candidate.yawRadians)
             {
@@ -104,6 +104,8 @@ namespace ModelRailway
                 }
             }
             if (!TrackFitting.Validate(trial.layout, out var error)) return Reject(result, error);
+            if (!LandscapeClearance.Clear(trial, trial.layout.Component(placed)))
+                return Reject(result, "Track would intersect the landscape. Lower the ground first.");
             if (TrackElevation.CrossingClearance(trial.layout, placed) is double clearance)
                 return Reject(result, clearance <= TrackFitting.GeometryToleranceMm
                     ? "The new route is too close to another track."

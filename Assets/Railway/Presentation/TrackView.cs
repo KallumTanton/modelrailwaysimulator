@@ -31,7 +31,7 @@ namespace ModelRailway
             int sleepers=spec.SleeperIntervals;
             for(int i=0;i<=sleepers;i++)
             {
-                double s=spec.LengthMm*i/sleepers;var p=spec.Point(s);float width=0.031f;
+                double s=spec.LengthMm*i/sleepers;var p=spec.Point(s);float width=(float)(TrackElevation.SleeperWidthMm/1000);
                 if(spec.IsPoint)
                 {
                     double lo=0,hi=spec.RouteLength(1);

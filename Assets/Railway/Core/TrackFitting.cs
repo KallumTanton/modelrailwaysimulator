@@ -288,6 +288,8 @@ namespace ModelRailway
                 var probe = new TrackModel(t.spec, poses[t], t.yawRadians) { elevationMm=t.elevationMm,GradeProfile=t.GradeProfile };
                 foreach (var j in joints.Take(physicalJointCount)) { if (j.a.track == t) probe.jointAdjustmentsMm[j.a.end] = values[j.index]; if (j.b.track == t) probe.jointAdjustmentsMm[j.b.end] = values[j.index]; }
                 if (!layout.Fits(probe)) return Failure("fitting would move track outside the board.");
+                if (layout.session?.landscapes.Count > 0 && !LandscapeClearance.Clear(layout.session, new[] { probe }))
+                    return Failure("fitting would move track into the landscape.");
             }
             var oldStock = layout.session?.Stock.ToDictionary(stock => stock, stock => stock.cursor);
             var oldRamps = layout.session?.ramps.ToDictionary(ramp => ramp, ramp => ramp.cursor);

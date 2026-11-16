@@ -26,6 +26,7 @@ namespace ModelRailway
             }
             var key = new HashCode();
             key.Add(previewId);
+            key.Add(landscapeRevision);
             foreach (var track in model.tracks)
             {
                 key.Add(track.id); key.Add(track.spec);
@@ -58,6 +59,12 @@ namespace ModelRailway
                 }
                 var support = supports[i];
                 var (pier, seat) = supportViews[i];
+                if (SupportCovered(model.session, support))
+                {
+                    pier.gameObject.SetActive(false);
+                    seat.gameObject.SetActive(false);
+                    continue;
+                }
                 float height = (float)(support.top.yMm / 1000);
                 float capHeight = Mathf.Min(0.003f, height / 2);
                 var top = support.top.Render(RailVisual.BoardTop);
@@ -76,6 +83,30 @@ namespace ModelRailway
                 supportViews[i].column.gameObject.SetActive(false);
                 supportViews[i].cap.gameObject.SetActive(false);
             }
+        }
+
+        bool SupportCovered(LayoutSession session, TrackElevation.Support support)
+        {
+            var canvases = session?.landscapes;
+            if (canvases == null || canvases.Count == 0) return false;
+            foreach (var canvas in canvases)
+            {
+                var surface = draftLandscape?.Id == canvas.Id ? draftLandscape : canvas;
+                if (!surface.Contains(support.top.xMm, support.top.zMm) ||
+                    surface.Height(support.top.xMm, support.top.zMm) < support.top.yMm - 0.05) continue;
+                var center = new MmPoint(support.top.xMm, support.top.zMm);
+                double step = surface.HasDetail(center.x - 18, center.z - 18, center.x + 18, center.z + 18)
+                    ? LandscapeCanvas.FineStep : LandscapeCanvas.CoarseStep;
+                bool covered = true;
+                for (double z = -7; z <= 7 && covered; z += step)
+                for (double x = -16; x <= 16 && covered; x += step)
+                {
+                    var point = center + new MmPoint(x, z).Rotate(support.yaw);
+                    covered = surface.Height(point.x, point.z) >= support.top.yMm - 0.05;
+                }
+                if (covered) return true;
+            }
+            return false;
         }
 
         TrackPoint3? PointerElevatedRail()

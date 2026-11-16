@@ -26,6 +26,7 @@ namespace ModelRailway
             var ray=viewCamera.ScreenPointToRay(UnityEngine.InputSystem.Mouse.current.position.ReadValue());
             var hits=Physics.RaycastAll(ray,50).OrderBy(h=>h.distance).ToArray();
             object model=ResolvePick(hits);
+            if (model == null && !connecting && PickLandscape(ray)) return;
             if(connecting&&model is TrackModel feeder)
             {
                 if(ActiveController!=null)ChangeController("Connect feeder",c=>c.feeder=feeder);
@@ -137,6 +138,7 @@ namespace ModelRailway
         }
         public void DeleteSelected()
         {
+            if (Landscaping) { DeleteLandscape(); return; }
             CancelLift();
             EndConstruction();
             pendingDrag=null;
@@ -177,7 +179,8 @@ namespace ModelRailway
             move.Apply(new MmPoint(xMm,zMm),yawDegrees*Math.PI/180-anchor.yawRadians);
             if(!move.Fits(Layout))
             {
-                Message=LevelCrossing.MountsFit(Session)?"Circuit would extend beyond the board.":"The move would displace a level crossing. Move both lines together or remove the crossing.";
+                Message=!LandscapeClearance.Clear(Session,move.tracks)?"Circuit would intersect the landscape. Lower the ground first.":
+                    LevelCrossing.MountsFit(Session)?"Circuit would extend beyond the board.":"The move would displace a level crossing. Move both lines together or remove the crossing.";
                 move.Restore();editBefore=null;return;
             }
             move.Connect(Layout);FinishEdit();Message=Layout.lastFitting?.message??"Applied double-precision pose to the entire connected circuit.";

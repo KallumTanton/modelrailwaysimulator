@@ -57,7 +57,7 @@ namespace ModelRailway
             if (error != null) return new Preview(error);
             if (deltaMm == 0 || deltaMm % StepMm != 0) return new Preview("Choose a height change in 5 mm steps.");
             LayoutSession trial;
-            try { trial = LayoutPersistence.Deserialize(LayoutPersistence.Serialize(live)); }
+            try { trial = LayoutPersistence.CopyForGeometry(live); }
             catch (InvalidDataException e) { return new Preview("Existing layout needs attention: " + e.Message); }
             var selected = trial.layout.tracks.Where(t => ids.Contains(t.id)).ToHashSet();
             double height = selected.First().elevationMm + deltaMm;
@@ -102,6 +102,8 @@ namespace ModelRailway
             if (ids.Any(id => TurnoutOperations.Occupied(original[id], live.Stock)))
                 return new Preview("Move rolling stock clear of the selection and both approaches.");
             if (!TrackFitting.Validate(trial.layout, out error)) return new Preview(error);
+            if (!LandscapeClearance.Clear(trial, trial.layout.tracks.Where(t => ids.Contains(t.id))))
+                return new Preview("The lift would intersect the landscape. Lower the ground first.");
             foreach (var track in trial.layout.tracks.Where(t => ids.Contains(t.id)))
                 if (TrackElevation.CrossingClearance(trial.layout, track) is double clearance)
                     return new Preview(FormattableString.Invariant(

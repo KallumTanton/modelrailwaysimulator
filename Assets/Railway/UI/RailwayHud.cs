@@ -237,11 +237,12 @@ namespace ModelRailway
             if(name=="Plan")name="Planning";
             if(!tabs.ContainsKey(name))return;
             if(name!="Planning"&&sim.PlanningMode)sim.ExitPlanningMode();
+            if (name != "Landscape") sim.ExitLandscaping();
             currentTab=name;
             foreach(var pair in tabs)pair.Value.SetActive(pair.Key==name);
             toolPanel.SetActive(true);
             toolTitle.text=name.ToUpperInvariant();
-            foreach(var pair in tabImages)pair.Value.color=pair.Key==name?Palette.Green:Palette.Ink;
+            foreach(var pair in tabImages)pair.Value.color=(pair.Key==name||name=="Landscape"&&pair.Key=="Scenics")?Palette.Green:Palette.Ink;
             EventSystem.current?.SetSelectedGameObject(null);
         }
         static bool Number(string text,out double value)=>double.TryParse(text,NumberStyles.Float,Invariant,out value)&&!double.IsNaN(value)&&!double.IsInfinity(value);
@@ -258,6 +259,7 @@ namespace ModelRailway
         public void Refresh()
         {
             RefreshDesktopShell();
+            RefreshLandscape();
             RefreshConstructionControls();
             RefreshPlanning();
             if(currentTab=="Jobs")RefreshJobs();

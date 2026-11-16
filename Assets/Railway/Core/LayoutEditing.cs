@@ -79,7 +79,8 @@ namespace ModelRailway
             }
         }
         public bool Fits(LayoutModel layout) => tracks.All(t => layout.Fits(t)) &&
-            (layout.session == null || LevelCrossing.MountsFit(layout.session));
+            (layout.session == null || LevelCrossing.MountsFit(layout.session) &&
+                LandscapeClearance.Clear(layout.session, tracks));
         public bool Snap(LayoutModel layout, double captureMm = 25)
         {
             TrackEnd? source = null, target = null; double best = captureMm;

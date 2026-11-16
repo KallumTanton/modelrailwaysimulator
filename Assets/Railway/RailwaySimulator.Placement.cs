@@ -191,6 +191,7 @@ namespace ModelRailway
         }
         public void CancelPlacement()
         {
+            CancelLandscapeDraft();
             CancelLift();
             EndConstruction();
             string restore=editBefore;bool wasPlacing=HasPlacement&&existingHeld;ClearHeld();pendingDrag=null;connecting=false;editBefore=null;editLabel=null;

@@ -14,7 +14,7 @@ namespace ModelRailway
         const double EasingLengthMm = 84;
         internal const double MaximumGradeChangePerMm = NormalGrade / EasingLengthMm;
         const double TrackEnvelopeWidthMm = 36, SampleStepMm = 6, MinimumPierHeightMm = 1;
-        const double SleeperWidthMm = 31;
+        internal const double SleeperWidthMm = 31;
 
         public static double RequestedGrade(TrackGradeMode mode) => mode switch
         {

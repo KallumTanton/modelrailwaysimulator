@@ -102,7 +102,8 @@ namespace ModelRailway
             }
             if(escape&&!hud.InputFocused)
             {
-                if(LiftActive)CancelLift();
+                if(Landscaping)HandleLandscapeEscape();
+                else if(LiftActive)CancelLift();
                 else if(HasPlacement||Construction.Active||connecting||pendingDrag!=null)CancelPlacement();
                 else if(MeasurementPending)CancelMeasurement();
                 else if(PlanningMode)ExitPlanningMode();
@@ -132,7 +133,7 @@ namespace ModelRailway
                     if(keyboard[keys.delete].wasPressedThisFrame)DeleteSelected();
                     if(!ctrl)
                     {
-                        if(keyboard[Key.E].wasPressedThisFrame)ToggleConstruction();
+                        if(!Landscaping&&keyboard[Key.E].wasPressedThisFrame)ToggleConstruction();
                         if(keyboard[Key.G].wasPressedThisFrame)ToggleDisconnectedPlacement();
                         if(Construction.Active)
                         {
@@ -164,7 +165,9 @@ namespace ModelRailway
                 if(!ui&&!typing)
                     MoveCameraFromPointer(mouse);
                 UpdateCamera();
-                if(!HasPlacement&&mouse.leftButton.wasPressedThisFrame&&!ui&&!typing)
+                if (Landscaping)
+                    UpdateLandscapePointer(mouse, keyboard, ui || typing, Time.unscaledDeltaTime);
+                else if(!HasPlacement&&mouse.leftButton.wasPressedThisFrame&&!ui&&!typing)
                 {
                     if(PlanningMode)PlanningClick();
                     else if(Construction.FlexMode && Construction.Endpoint.HasValue)
@@ -188,12 +191,12 @@ namespace ModelRailway
             }
             UpdateMeasurementPreview();
             electrical.Solve(Layout,Session.controllers,Session.locomotives);
-            if(!HasPlacement&&!Construction.Active)coupling.Tick(Session,dt);
+            if(!HasPlacement&&!Construction.Active&&!LandscapeDraft)coupling.Tick(Session,dt);
             activeJob?.Tick(Session);
             UpdateFollowCamera();
             Present(dt);hud.Refresh();
         }
-        public void ApplyZoom(float scroll){if(scroll!=0)cameraDistance=Mathf.Clamp(cameraDistance*Mathf.Exp(-scroll*zoomSensitivity),0.22f,12);}
+        public void ApplyZoom(float scroll){if(scroll!=0)cameraDistance=Mathf.Clamp(cameraDistance*Mathf.Exp(-scroll*zoomSensitivity),Landscaping?0.04f:0.22f,12);}
         void MoveCameraFromPointer(Mouse mouse)
         {
             var delta=mouse.delta.ReadValue();
@@ -217,10 +220,10 @@ namespace ModelRailway
         }
         T View<T>(string name) where T:Component{var go=new GameObject(name);go.transform.SetParent(entities,false);return go.AddComponent<T>();}
         public void SetMessage(string message)=>Message=message;
-        public void SetView(int mode){ViewMode=mode;if(mode!=0)previousAbstract=mode;}
+        public void SetView(int mode){if(mode!=0&&Landscaping)hud.CloseToolPanel();ViewMode=mode;if(mode!=0)previousAbstract=mode;}
         void Present(double dt)
         {
-            foreach(var v in trackViews.Values){v.RefreshPose();v.Present(ViewMode,selected.Contains(v.Model.id)||movement!=null&&movement.tracks.Contains(v.Model),movement==null||valid);}
+            foreach(var v in trackViews.Values){v.RefreshPose();v.Present(ViewMode,selected.Contains(v.Model.id)||landscapeTracks.Contains(v.Model.id)||movement!=null&&movement.tracks.Contains(v.Model),movement==null||valid);}
             foreach(var v in controllerViews.Values)v.Present(v.Model==ActiveController,selected.Contains(v.Model.id));
             foreach(var v in stockViews.Values)if(v.Model!=heldStock)v.Present(dt,Session,selected.Contains(v.Model.id));
             foreach(var v in rampViews.Values)if(v.Model!=heldRamp)v.Present(selected.Contains(v.Model.id));
@@ -229,6 +232,7 @@ namespace ModelRailway
             if(controllerPreview)controllerPreview.Present(true);
             PresentConstruction();
             PresentPlanning();
+            PresentLandscapes();
         }
         void SyncViews()
         {
@@ -237,6 +241,7 @@ namespace ModelRailway
             Sync(stockViews,Session.Stock,s=>s.id,(v,s)=>v.Rebind(s),s=>{RollingStockView v=s.Powered?(RollingStockView)View<LocomotiveView>(s.Label):View<WagonView>(s.Label);v.Build(s);return v;});
             Sync(rampViews,Session.ramps,r=>r.id,(v,r)=>v.Rebind(r),r=>{var v=View<UncouplingRampView>("Uncoupling ramp");v.Build(r);return v;});
             Sync(scenicViews,Session.scenics,s=>s.id,(v,s)=>v.Rebind(s),s=>{var v=View<ScenicView>(s.Definition.label);v.Build(s);return v;});
+            SyncLandscapes();
             var ids=new HashSet<string>(Layout.tracks.Select(t=>t.id).Concat(Session.controllers.Select(c=>c.id)).Concat(Session.Stock.Select(s=>s.id)).Concat(Session.ramps.Select(r=>r.id)).Concat(Session.scenics.Select(s=>s.id)));
             selected.IntersectWith(ids);hud?.ShowPose();
         }

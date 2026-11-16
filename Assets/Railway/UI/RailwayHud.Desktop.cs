@@ -95,6 +95,9 @@ namespace ModelRailway
             var scenicContent=FixedScrollBody(scenicScroll,"Scenics content",320,560);
             tabs["Scenics"]=scenicScroll.gameObject;
             BuildScenics(scenicContent);
+            var landscapeScroll = ScrollArea("Landscape scroll", panel, 46);
+            tabs["Landscape"] = landscapeScroll.gameObject;
+            BuildLandscape(FixedScrollBody(landscapeScroll, "Landscape content", 320, 608));
             BuildOperatingDock();
             BuildGradeToolbar();
             BuildLiftToolbar();
@@ -145,6 +148,7 @@ namespace ModelRailway
         public void CloseToolPanel()
         {
             if(sim.PlanningMode)sim.ExitPlanningMode();
+            sim.ExitLandscaping();
             toolPanel.SetActive(false);
             foreach(var image in tabImages.Values)image.color=Palette.Ink;
             EventSystem.current?.SetSelectedGameObject(null);
