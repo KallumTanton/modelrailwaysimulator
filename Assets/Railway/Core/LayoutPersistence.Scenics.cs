@@ -18,6 +18,14 @@ namespace ModelRailway
         {
             if(version<8)return ScenicCatalogue.LegacyObjects.FirstOrDefault(x=>x.id==r.definitionId);
             var g=r.geometry;Require(g!=null&&!string.IsNullOrWhiteSpace(g.geometryId)&&!string.IsNullOrWhiteSpace(g.label)&&!string.IsNullOrWhiteSpace(g.category),"Missing scenic geometry metadata.");
+            var catalogue=ScenicCatalogue.Find(r.definitionId);
+            if(version>=17&&catalogue?.crossingTracks>0)
+            {
+                Require(g.geometryId==catalogue.geometryId&&g.visualKind==catalogue.visualKind&&
+                    g.widthMm==catalogue.widthMm&&g.lengthMm==catalogue.lengthMm&&g.heightMm==catalogue.heightMm,
+                    "Unsupported level crossing geometry.");
+                return catalogue;
+            }
             Require(Finite(g.widthMm)&&g.widthMm>0&&g.widthMm<=5500&&Finite(g.lengthMm)&&g.lengthMm>0&&g.lengthMm<=5500&&Finite(g.heightMm)&&g.heightMm>0&&g.heightMm<=3000,"Invalid scenic dimensions.");
             bool accessory = version >= 13 && (ScenicCatalogue.BufferStop.id == r.definitionId ||
                 ScenicCatalogue.Signals.Any(signal => signal.id == r.definitionId)) &&

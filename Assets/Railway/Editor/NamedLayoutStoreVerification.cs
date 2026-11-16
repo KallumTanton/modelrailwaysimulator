@@ -40,7 +40,7 @@ namespace ModelRailway.Editor
                 Check(store.TryCreate("Shunting plan",original,out var second,out error)&&second.id!=first.id,"Save As creates a separate identity");
                 Check(store.List().Count==2,"Save As retains the previous layout");
 
-                string version14=original.Replace("\"version\":16","\"version\":14").Replace(",\"roomYawRadians\":0","");
+                string version14=original.Replace("\"version\":18","\"version\":14").Replace(",\"roomYawRadians\":0","");
                 File.WriteAllText(legacy,version14);
                 Check(store.List().Any(x=>x.id==NamedLayoutStore.LegacyId&&x.isLegacy),"Existing unwrapped garage save remains available");
                 Check(store.TryLoad(NamedLayoutStore.LegacyId,out var legacyInfo,out loaded,out error)&&loaded==version14&&legacyInfo.isLegacy,"Legacy layout loads without migration loss");
@@ -52,7 +52,7 @@ namespace ModelRailway.Editor
                 {
                     double width=room.MaximumBoardWidthMm-0.123456789,depth=room.MaximumBoardDepthMm;
                     var defaultOrientation=LayoutTemplates.Build("starter-circle",width,depth,room);
-                    string v15=LayoutPersistence.Serialize(defaultOrientation).Replace("\"version\":16","\"version\":15").Replace(",\"roomYawRadians\":0","");
+                    string v15=LayoutPersistence.Serialize(defaultOrientation).Replace("\"version\":18","\"version\":15").Replace(",\"roomYawRadians\":0","");
                     Check(LayoutPersistence.Deserialize(v15).layout.RoomYawRadians==0,"Version 15 defaults to the original room orientation");
                     double yaw=RoomDefinition.Rotate(0,true);
                     var inRoom=LayoutTemplates.Build("starter-circle",depth,width,room,yaw);

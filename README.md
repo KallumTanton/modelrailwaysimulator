@@ -135,4 +135,4 @@ Read **AGENTS.md** before editing. Git uses branch `main`, with [the project rep
 
 ### Physical track fitting
 
-Small nominal loop mismatches can be distributed across eligible joints, with configurable defaults of **0.25 mm per joint** and **2 mm per connected circuit**. Change the defaults in **Board > Physical Track Fitting**, also linked from Room. Authored track dimensions remain unchanged; fitted joint geometry and profiles persist in version 5 layouts, with versions 1–4 still loadable. See [the fitting documentation](docs/track-fitting.md).
+Small nominal loop mismatches can be distributed across eligible joints, with defaults of **1 mm per joint** and **10 mm per connected circuit**. Change the limits in **Board > Physical Track Fitting**. If the limits prevent placement, the placement message shows the joint and circuit allowances for a workable fit. Saved layouts retain their configured limits. See [the fitting documentation](docs/track-fitting.md).

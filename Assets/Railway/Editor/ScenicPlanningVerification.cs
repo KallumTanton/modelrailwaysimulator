@@ -69,10 +69,99 @@ namespace ModelRailway.Editor
             loaded.scenics.RemoveAt(0);
             Check(loaded.layout.CanConnectEnd(loaded.layout.tracks[0],1),"removing a buffer frees its endpoint");
         }
+        static void VerifyLevelCrossings()
+        {
+            foreach(var definition in ScenicCatalogue.Crossings)
+            {
+                var session=new LayoutSession();
+                var straight=RailwayCatalogue.Track("s168");
+                var main=new TrackModel(straight,new MmPoint(0,0));
+                var reverse=new TrackModel(straight,new MmPoint(67,168),Math.PI);
+                session.layout.tracks.Add(main);
+                bool doubleTrack=definition.crossingTracks==2;
+                var request=new ScenicModel(definition.id,new MmPoint(0,84));
+                Check(ScenicSnapService.Propose(request,session).Allowed==!doubleTrack,"Only a single crossing fits one straight");
+                session.layout.tracks.Add(reverse);
+                var proposal=ScenicSnapService.Propose(request,session);
+                Check(proposal.Allowed&&ScenicSnapService.Commit(proposal,session),"Crossing snaps to its required straight tracks");
+                var crossing=session.scenics.Single();
+                Check(crossing.Position.Equals(new MmPoint(doubleTrack?33.5:0,84))&&crossing.CrossingCompanion==(doubleTrack?reverse:null),"Crossing centres over its rails including an opposed straight");
+                Check(!ScenicSnapService.Propose(new ScenicModel(definition.id,request.Position),session).Allowed,"Crossings cannot duplicate their track position");
+                Check(!crossing.CrossingClosed,"New crossing defaults to road open");
+                crossing.ToggleCrossing();
+                string saved=LayoutPersistence.Serialize(session);
+                var restored=LayoutPersistence.Deserialize(saved);
+                Check(restored.scenics.Single().CrossingClosed&&LayoutPersistence.Serialize(restored)==saved,"Crossing geometry, mounts and closed state round trip exactly");
+                if(doubleTrack)
+                {
+                    var movement=new TrackMovement(session.layout,new[]{reverse},reverse);
+                    movement.Apply(new MmPoint(73,168),0);
+                    Check(!movement.Fits(session.layout),"Moving one parallel track out of alignment is rejected");
+                    movement.Restore();
+                    var pair=new TrackMovement(session.layout,new[]{main,reverse},main);
+                    pair.Apply(new MmPoint(-50,-90),.42);
+                    Check(pair.Fits(session.layout),"The crossing follows a rigid move of both straights");
+                    pair.Restore();
+                    reverse.elevationMm=5;
+                    Check(!ScenicSnapService.Propose(request,session).Allowed,"A different-height second rail cannot mount a double crossing");
+                    reverse.elevationMm=0;
+                }
+                main.TrySetGrade(5,0,0);
+                Check(!ScenicSnapService.Propose(request,session).Allowed,"A grade cannot mount a level crossing");
+            }
+        }
+
+        static void VerifyCrossingTrackPieces()
+        {
+            foreach(var definition in ScenicCatalogue.Crossings)
+            {
+                var session=new LayoutSession();
+                bool doubleTrack=definition.crossingTracks==2;
+                var request=new ScenicModel(definition.id,new MmPoint(doubleTrack?33.5:0,84));
+                var straight=RailwayCatalogue.Track("s168");
+                for(int line=0;line<definition.crossingTracks;line++)
+                {
+                    session.layout.tracks.Add(new TrackModel(straight,new MmPoint(line*67,-168)));
+                    session.layout.tracks.Add(new TrackModel(straight,new MmPoint(line*67,line==1?168.125:168)));
+                }
+                string before=LayoutPersistence.Serialize(session);
+                var preview=LevelCrossing.PlanTrackPiece(request,session);
+                Check(preview.Allowed&&LayoutPersistence.Serialize(session)==before,"Crossing preview leaves tracks and links untouched");
+                Check(LevelCrossing.CommitTrackPiece(request,session,false,out var placed),placed.reason);
+                var crossing=session.scenics.Single();
+                var primary=crossing.RailMount.Value.track;
+                var companion=crossing.CrossingCompanion;
+                Check(crossing.CrossingOwnsTracks&&primary.spec.LengthMm==168&&session.layout.tracks.Count==3*definition.crossingTracks,
+                    "Crossing supplies one or two full-length rails as one placement");
+                Check(primary.links.All(e=>e.HasValue)&&(!doubleTrack||companion.links.All(e=>e.HasValue))&&
+                    TrackFitting.Validate(session.layout,out _),"Every crossing end forms an independent reciprocal joint, including a fitted companion");
+                Check(!doubleTrack||!session.layout.Component(primary).Contains(companion),"A double crossing does not link its circuits");
+                session.controllers.Add(new ControllerModel{feeder=primary,direction=TravelDirection.Right,throttle=1});
+                new AnalogueDcSystem().Solve(session.layout,session.controllers,session.locomotives);
+                Check(Math.Abs(primary.Drive(0))>0&&(!doubleTrack||companion.Drive(0)==0),"Only the supplied crossing line is powered");
+                var movement=new TrackMovement(session.layout,new[]{primary},primary);
+                Check(movement.tracks.Count==session.layout.tracks.Count,"Moving the base includes both rails and their connected tracks");
+                movement.Apply(new MmPoint(-10,0),.12);
+                Check(movement.Fits(session.layout),"Crossing tracks stay rigid during movement");
+                var saved=LayoutPersistence.Serialize(session);
+                var loaded=LayoutPersistence.Deserialize(saved);
+                Check(loaded.scenics.Single().CrossingOwnsTracks&&LayoutPersistence.Serialize(loaded)==saved,"Integrated track membership round trips exactly");
+                Check(!LevelCrossing.CommitTrackPiece(request,session,false,out _),"Reusing the same crossing identity is rejected");
+
+                var blocked=new LayoutSession();
+                blocked.layout.tracks.Add(new TrackModel(straight,new MmPoint(doubleTrack?67:0,0)));
+                string untouched=LayoutPersistence.Serialize(blocked);
+                Check(!LevelCrossing.CommitTrackPiece(request,blocked,true,out _)&&LayoutPersistence.Serialize(blocked)==untouched,
+                    "If one rail overlaps existing track, neither rail is placed");
+            }
+        }
+
         public static string RunAll()
         {
             checks=0;var s=new LayoutSession();s.layout.widthMm=300;s.layout.depthMm=600;
             VerifyRailwayAccessories();
+            VerifyLevelCrossings();
+            VerifyCrossingTrackPieces();
             var a=new ScenicModel("platform-straight",new MmPoint(100,0));
             Check(ScenicSnapService.FitsBoard(a,s.layout),"Rotated rectangle must not use a bounding circle");
             a.yawRadians=Math.PI/2;Check(!ScenicSnapService.FitsBoard(a,s.layout),"Rotated footprint must fit board");
@@ -123,7 +212,7 @@ namespace ModelRailway.Editor
             var person=ScenicSnapService.Propose(new ScenicModel("person-standing"),s);Check(person.Allowed&&person.candidate.baseMm==14,"Intentional platform support");
             Check(person.candidate.Definition.heightMm==23,"Model-scale figure height");
             json=LayoutPersistence.Serialize(s);Check(LayoutPersistence.Serialize(LayoutPersistence.Deserialize(json))==json,"Authored sockets and geometry round trip");
-            var legacy=LayoutPersistence.Deserialize(json.Replace("\"version\":16","\"version\":7"));Check(legacy.scenics[0].Definition.heightMm==45,"Legacy dimensions preserved");
+            var legacy=LayoutPersistence.Deserialize(json.Replace("\"version\":18","\"version\":7"));Check(legacy.scenics[0].Definition.heightMm==45,"Legacy dimensions preserved");
             Check(LayoutPersistence.Deserialize(LayoutPersistence.Serialize(legacy)).scenics[0].Definition.heightMm==45,"Legacy dimensions survive upgrade");
             return "PASS: "+checks+" scenic assertions: scenic footprint, platform overlap, occupied sockets, intentional overlap, anchor detach and persistence regressions";
         }

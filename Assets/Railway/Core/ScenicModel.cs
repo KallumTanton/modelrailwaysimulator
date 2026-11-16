@@ -20,10 +20,11 @@ namespace ModelRailway
         public readonly double widthMm, heightMm, lengthMm;
         public readonly string visualKind;
         public readonly string geometryId;
+        public readonly int crossingTracks;
         readonly ScenicSocket[] sockets;
-        public ScenicDefinition(string id, string label, string category, double widthMm, double heightMm, double lengthMm, string visualKind, string socketType = null, string geometryId="primitive-v1", ScenicSocket[] sockets=null)
+        public ScenicDefinition(string id, string label, string category, double widthMm, double heightMm, double lengthMm, string visualKind, string socketType = null, string geometryId="primitive-v1", ScenicSocket[] sockets=null, int crossingTracks=0)
         { this.id=id; this.label=label; this.category=category; this.widthMm=widthMm; this.heightMm=heightMm; this.lengthMm=lengthMm; this.visualKind=visualKind; this.socketType=socketType; this.geometryId=geometryId;
-          this.sockets=sockets?.ToArray()??(socketType==null?Array.Empty<ScenicSocket>():new[]{new ScenicSocket("rear",socketType,new MmPoint(0,-lengthMm/2),Math.PI),new ScenicSocket("front",socketType,new MmPoint(0,lengthMm/2),0)}); }
+          this.crossingTracks=crossingTracks;this.sockets=sockets?.ToArray()??(socketType==null?Array.Empty<ScenicSocket>():new[]{new ScenicSocket("rear",socketType,new MmPoint(0,-lengthMm/2),Math.PI),new ScenicSocket("front",socketType,new MmPoint(0,lengthMm/2),0)}); }
         public IEnumerable<ScenicSocket> Sockets=>sockets;
     }
 
@@ -59,6 +60,15 @@ namespace ModelRailway
             new ScenicDefinition("signal-semaphore", "Semaphore signal", "Signals", 20, 57, 14, "signal-semaphore", geometryId: "signal-semaphore-v1"),
             new ScenicDefinition("signal-light", "Three-aspect light signal", "Signals", 14, 52, 14, "signal-light", geometryId: "signal-light-v1")
         };
+        public static readonly ScenicDefinition[] Crossings =
+        {
+            Crossing("crossing-single-gates", "Single track crossing · gates", 1, 95, "crossing-gates"),
+            Crossing("crossing-single-barriers", "Single track crossing · barriers", 1, 95, "crossing-barriers"),
+            Crossing("crossing-double-gates", "Double track crossing · gates", 2, 134, "crossing-gates"),
+            Crossing("crossing-double-barriers", "Double track crossing · barriers", 2, 134, "crossing-barriers")
+        };
+        static ScenicDefinition Crossing(string id,string label,int tracks,double width,string visual) =>
+            new ScenicDefinition(id,label,"Track accessories",width,28,168,visual,geometryId:id+"-v1",crossingTracks:tracks);
         static ScenicDefinition Modern(ScenicDefinition d)
         {
             double w=d.widthMm,h=d.heightMm,l=d.lengthMm;
@@ -81,7 +91,7 @@ namespace ModelRailway
         }
         public static IEnumerable<string> Categories => Objects.Select(o => o.category).Distinct();
         public static ScenicDefinition Find(string id) => id == BufferStop.id ? BufferStop :
-            Signals.FirstOrDefault(o => o.id == id) ?? Objects.FirstOrDefault(o => o.id == id);
+            Signals.FirstOrDefault(o => o.id == id) ?? Crossings.FirstOrDefault(o => o.id == id) ?? Objects.FirstOrDefault(o => o.id == id);
     }
 
     public sealed class ScenicModel
@@ -91,6 +101,11 @@ namespace ModelRailway
         public double xMm, zMm, yawRadians, baseMm;
         public ScenicDefinition geometry;
         public TrackCursor? RailMount { get; internal set; }
+        public TrackModel CrossingCompanion { get; internal set; }
+        public bool CrossingOwnsTracks { get; internal set; }
+        public bool CrossingClosed { get; internal set; }
+        public bool IsCrossing => Definition?.crossingTracks > 0;
+        public void ToggleCrossing() { if (IsCrossing) CrossingClosed = !CrossingClosed; }
         public int SignalSide { get; internal set; } = 1;
         public bool ReverseFacing { get; internal set; }
         public bool IsBufferStop => Definition?.visualKind == "buffer-stop";
@@ -103,14 +118,18 @@ namespace ModelRailway
         public ScenicModel(string definitionId, MmPoint position = default, double yawRadians = 0)
         { this.definitionId=definitionId; geometry=ScenicCatalogue.Find(definitionId); xMm=position.x; zMm=position.z; this.yawRadians=yawRadians; }
         public ScenicModel Copy()=>new ScenicModel(definitionId,new MmPoint(xMm,zMm),yawRadians)
-        {id=id,geometry=geometry,baseMm=baseMm,RailMount=RailMount,SignalSide=SignalSide,ReverseFacing=ReverseFacing,SignalAspect=SignalAspect};
+        {id=id,geometry=geometry,baseMm=baseMm,RailMount=RailMount,SignalSide=SignalSide,ReverseFacing=ReverseFacing,SignalAspect=SignalAspect,
+            CrossingCompanion=CrossingCompanion,CrossingClosed=CrossingClosed,CrossingOwnsTracks=CrossingOwnsTracks};
         public MmPoint Position
         {
             get
             {
                 if (!(RailMount is TrackCursor at)) return new MmPoint(xMm,zMm);
                 var tangent = at.Tangent;
-                return IsSignal ? at.Position + new MmPoint(tangent.z,-tangent.x) *
+                var right = new MmPoint(tangent.z,-tangent.x);
+                if (IsCrossing && CrossingCompanion != null)
+                    return at.Position + right * ((MmPoint.Dot(CrossingCompanion.origin-at.Position,right)<0?-1:1)*LevelCrossing.TrackSpacingMm/2);
+                return IsSignal ? at.Position + right *
                     (SignalSide * (ScenicSnapService.RunningClearance(at.track,at.route) + Definition.widthMm / 2 + 2)) : at.Position;
             }
         }

@@ -23,7 +23,7 @@ namespace ModelRailway
     }
     public static partial class LayoutPersistence
     {
-        const int Version = 16;
+        const int Version = 18;
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         static string N(double value)
         {
@@ -111,6 +111,12 @@ namespace ModelRailway
                 b.Append("{\"id\":").Append(Q(scenic.id)).Append(",\"definitionId\":").Append(Q(scenic.definitionId))
                  .Append(",\"xMm\":").Append(N(scenic.Position.x)).Append(",\"zMm\":").Append(N(scenic.Position.z)).Append(",\"yawRadians\":").Append(N(scenic.YawRadians));
                 if (scenic.IsSignal) b.Append(",\"signalAspect\":").Append(scenic.SignalAspect);
+                if (scenic.IsCrossing)
+                {
+                    b.Append(",\"crossingClosed\":").Append(scenic.CrossingClosed?"true":"false");
+                    if(scenic.CrossingOwnsTracks)b.Append(",\"crossingOwnsTracks\":true");
+                    if(scenic.CrossingCompanion!=null)b.Append(",\"crossingCompanion\":").Append(Q(scenic.CrossingCompanion.id));
+                }
                 if (scenic.RailMount is TrackCursor mount)
                     b.Append(",\"railTrack\":").Append(Q(mount.track.id)).Append(",\"railRoute\":").Append(mount.route)
                      .Append(",\"railDistanceMm\":").Append(N(mount.distanceMm)).Append(",\"railForward\":").Append(mount.forward)
@@ -158,7 +164,7 @@ namespace ModelRailway
         public class ControllerRecord { public string id, feeder; public double xMm, zMm, throttle; public int polarity, direction; }
         public class LocoRecord { public string id, kind, scaleId, track; public double distanceMm,speedMmPerSecond; public int forward,route; public BogieRecord[] bogies; }
         public class RampRecord { public string id, track; public double distanceMm, lengthMm; public bool raised; }
-        public class ScenicRecord { public string id, definitionId, bufferTrack, railTrack; public int bufferPort, signalAspect, railRoute, railForward, signalSide; public bool reverseFacing; public double xMm,zMm,yawRadians,baseMm,railDistanceMm; public ScenicGeometryRecord geometry; }
+        public class ScenicRecord { public string id, definitionId, bufferTrack, railTrack, crossingCompanion; public int bufferPort, signalAspect, railRoute, railForward, signalSide; public bool reverseFacing, crossingClosed, crossingOwnsTracks; public double xMm,zMm,yawRadians,baseMm,railDistanceMm; public ScenicGeometryRecord geometry; }
         public class CouplingRecord { public string a,b; public int endA,endB; public bool tension; }
         public class BogieRecord { public int wheels; public bool pivoting; public double offsetMm, axleSpacingMm, wheelRadiusMm; }
         static void ReadRunningGear(RollingStockModel stock, BogieRecord[] records, int version)
@@ -301,7 +307,7 @@ namespace ModelRailway
                 }
                 if (d.version >= 14 && r.railTrack != null)
                 {
-                    Require((scenic.IsBufferStop || scenic.IsSignal) && map.ContainsKey(r.railTrack), "Invalid scenic track reference.");
+                    Require((scenic.IsBufferStop || scenic.IsSignal || scenic.IsCrossing) && map.ContainsKey(r.railTrack), "Invalid scenic track reference.");
                     var track = map[r.railTrack];
                     Require(r.railRoute >= 0 && r.railRoute < track.spec.RouteCount &&
                         Finite(r.railDistanceMm) && r.railDistanceMm >= 0 && r.railDistanceMm <= track.RouteLength(r.railRoute) &&
@@ -317,6 +323,22 @@ namespace ModelRailway
                     Require(r.bufferPort >= 0 && r.bufferPort < track.links.Length, "Invalid legacy buffer port.");
                     int route = r.bufferPort == 2 ? 1 : 0;
                     scenic.RailMount = new TrackCursor(track,r.bufferPort == 0 ? 0 : track.RouteLength(route),r.bufferPort == 0 ? -1 : 1,route);
+                }
+                if(scenic.IsCrossing)
+                {
+                    if(definition.crossingTracks==2)
+                    {
+                        Require(r.crossingCompanion!=null&&map.ContainsKey(r.crossingCompanion),"Invalid second crossing track.");
+                        scenic.CrossingCompanion=map[r.crossingCompanion];
+                    }
+                    scenic.CrossingClosed=r.crossingClosed;
+                    scenic.CrossingOwnsTracks=d.version>=18&&r.crossingOwnsTracks;
+                    string crossingError=LevelCrossing.MountFailure(scenic,session.layout);
+                    Require(crossingError==null,crossingError);
+                    if(scenic.CrossingOwnsTracks)
+                        Require(!LevelCrossing.OwnsRail(session,scenic.RailMount.Value.track) &&
+                            (scenic.CrossingCompanion==null||!LevelCrossing.OwnsRail(session,scenic.CrossingCompanion)),
+                            "A rail cannot belong to two crossing bases.");
                 }
                 Require(Finite(scenic.baseMm)&&scenic.baseMm >= (scenic.RailMount.HasValue ? -TrackFitting.GeometryToleranceMm : 0)
                     &&scenic.baseMm<=3000&&ScenicSnapService.FitsBoard(scenic,session.layout),"A scenic object extends beyond the board or has an invalid pose.");

@@ -1196,7 +1196,7 @@ MonoBehaviour:
     redo: 39
     toggleRamp: 35
   historyCapacity: 10
-  zoomSensitivity: 0.005
+  zoomSensitivity: 0.025
 --- !u!4 &719874872
 Transform:
   m_ObjectHideFlags: 0

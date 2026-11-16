@@ -368,6 +368,8 @@ namespace ModelRailway
         }
         // Preview/commit use the same double-precision pose, never a Unity Transform.
         public bool SnapPose(TrackModel moving, double captureMm = 25)
+            => SnapPose(moving,out _,captureMm);
+        internal bool SnapPose(TrackModel moving,out double distanceMm,double captureMm=25)
         {
             TrackEnd? source = null, target = null; double best = captureMm;
             foreach (var t in tracks)
@@ -382,6 +384,7 @@ namespace ModelRailway
                     if (d < best) { best = d; source = moving.End(a); target = t.End(b); }
                 }
             }
+            distanceMm=best;
             if (!source.HasValue) return false;
             TrackEnd src = source.Value, dst = target.Value;
             moving.elevationMm=dst.Position3D.yMm-moving.LocalEndPoint3(src.end).yMm;
@@ -404,15 +407,11 @@ namespace ModelRailway
                     for (int b = 0; b < t.links.Length; b++)
                     {
                         if (!CanConnectEnd(moving, a) || !CanConnectEnd(t, b)) continue;
-                        if (Math.Abs(moving.End(a).Position3D.yMm-t.End(b).Position3D.yMm)>1e-8) continue;
+                        if (!TrackFitting.CanMatchHeight(moving.End(a),t.End(b))) continue;
                         double residual = (moving.End(a).Position - t.End(b).Position).Length;
-                        var movingProfile = fitting.Resolve(moving); var targetProfile = fitting.Resolve(t);
-                        double capture = Math.Max(0.01, Math.Min(movingProfile.maximumCircuitAdjustmentMm, targetProfile.maximumCircuitAdjustmentMm));
                         if (residual > 25) continue;
                         if (TrackVector3.Dot(moving.End(a).Outward3D,t.End(b).Outward3D)>-0.99999999) continue;
-                        if (residual > capture + TrackFitting.GeometryToleranceMm)
-                        { if(lastFitting == null) lastFitting = new TrackFittingResult { message = "Track placed; nearby endpoint remains unconnected because its gap exceeds the circuit fitting limit." }; continue; }
-                        if (residual <= TrackFitting.GeometryToleranceMm)
+                        if ((moving.End(a).Position3D-t.End(b).Position3D).Length <= TrackFitting.GeometryToleranceMm)
                         {
                             moving.links[a] = t.End(b); t.links[b] = moving.End(a);
                             if (TrackFitting.Validate(this, out string reason)) count++;

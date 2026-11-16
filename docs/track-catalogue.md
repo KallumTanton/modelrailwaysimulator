@@ -57,3 +57,9 @@ Add documentation rows or a separate manufacturer table for future PECO or other
 ## Physical fitting update — 8 November 2026
 
 Nominal authored dimensions above remain unchanged. Explicit longitudinal joint fitting accommodates feasible small loop mismatches without stretching track geometry. Configurable defaults are 0.25 mm per eligible joint and 2 mm total per connected circuit. Version 5 introduced joint allowances and fitting profiles; version 9 preserves them and adds double-precision track elevation. See [physical track fitting](track-fitting.md) for bounds, profile assignment, analytic traversal, persistence and verification.
+
+## Level crossings
+
+Track Accessories contains traditional gated and modern barrier variants for single and double track. The single uses the [Hornby R645 footprint](https://uk.hornby.com/products/level-crossing-single-track-r645-1), 168 × 95 mm. The double uses the [Hornby R636 footprint](https://uk.hornby.com/products/level-crossing-double-track-r636), 168 × 134 mm. The simulator uses 67 mm track centres for the double, matching the difference between Hornby's [438 mm second radius](https://uk.hornby.com/products/curve-2nd-radius-r606) and [505 mm third radius](https://uk.hornby.com/products/curve-3rd-radius-r608).
+
+All four variants place the road base and its 168 mm rails together. The black base covers 156 mm of the track length and carries a marked two-lane road. The single has two connection ends and the double has four. Each line retains its own topology and electrical circuit. Select the crossing and press **U** to operate the gates or barriers. The modern warning lights are decorative.

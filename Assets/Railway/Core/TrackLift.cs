@@ -124,6 +124,7 @@ namespace ModelRailway
                     scenic.RailMount = mount;
                     if (!ScenicSnapService.FitsBoard(scenic,trial.layout)) return new Preview("A track accessory would extend beyond the board.");
                 }
+            if(!LevelCrossing.MountsFit(trial))return new Preview("The lift would leave a level crossing without matching straight track.");
             foreach (var anchor in trial.layout.measurements.SelectMany(m => new[] { m.a, m.b }))
                 if (anchor.endpoint < 0 && anchor.trackId != null && changed.TryGetValue(anchor.trackId, out var track))
                     anchor.distanceMm = RemapDistance(original[anchor.trackId], track, anchor.distanceMm);

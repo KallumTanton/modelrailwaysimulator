@@ -170,7 +170,7 @@ namespace ModelRailway
 
         public static ScenicProposal Propose(ScenicModel moving, LayoutSession session, double toleranceMm=80)
         {
-            if (moving.IsBufferStop || moving.IsSignal) return ProposeRailAccessory(moving,session);
+            if (moving.IsBufferStop || moving.IsSignal || moving.IsCrossing) return ProposeRailAccessory(moving,session);
             var p=new ScenicProposal { candidate=moving.Copy() };
             double best=toleranceMm,bestAngle=double.PositiveInfinity;
             foreach(var other in session.scenics.Where(o=>o.id!=moving.id))
@@ -203,6 +203,18 @@ namespace ModelRailway
         {
             if(p==null)return "Move the object onto the board first.";
             if(!FitsBoard(p.candidate,session.layout))return "Footprint extends beyond the board.";
+            if (p.candidate.IsCrossing)
+            {
+                var crossing=p.candidate;
+                var failure=LevelCrossing.MountFailure(crossing,session.layout);
+                if(failure!=null)return failure;
+                var at=crossing.RailMount.Value;
+                return session.scenics.Any(other=>other.id!=crossing.id&&other.IsCrossing&&
+                    (other.RailMount?.track==at.track || other.CrossingCompanion==at.track ||
+                     crossing.CrossingCompanion!=null&&(other.RailMount?.track==crossing.CrossingCompanion||other.CrossingCompanion==crossing.CrossingCompanion))&&
+                    Math.Abs(MmPoint.Dot(other.Position-crossing.Position,at.Tangent))<crossing.Definition.lengthMm-1e-8)
+                    ? "Another level crossing occupies this part of the track." : null;
+            }
             if (p.candidate.IsBufferStop || p.candidate.IsSignal)
             {
                 var model = p.candidate;
@@ -235,7 +247,7 @@ namespace ModelRailway
             if(p==null)return false;p.reason=Validate(p,session);if(p.reason!=null)return false;
             var existing=session.scenics.Find(o=>o.id==p.candidate.id);
             if(existing==null)session.scenics.Add(p.candidate.Copy());
-            else {existing.xMm=p.candidate.xMm;existing.zMm=p.candidate.zMm;existing.yawRadians=p.candidate.yawRadians;existing.baseMm=p.candidate.baseMm;existing.RailMount=p.candidate.RailMount;existing.SignalSide=p.candidate.SignalSide;existing.ReverseFacing=p.candidate.ReverseFacing;}
+            else {existing.xMm=p.candidate.xMm;existing.zMm=p.candidate.zMm;existing.yawRadians=p.candidate.yawRadians;existing.baseMm=p.candidate.baseMm;existing.RailMount=p.candidate.RailMount;existing.SignalSide=p.candidate.SignalSide;existing.ReverseFacing=p.candidate.ReverseFacing;existing.CrossingCompanion=p.candidate.CrossingCompanion;}
             return true;
         }
         public static bool Snap(ScenicModel moving,IEnumerable<ScenicModel> placed,double toleranceMm=80)
@@ -256,6 +268,7 @@ namespace ModelRailway
 
         public static ScenicProposal ProposeRailAccessory(ScenicModel moving, LayoutSession session, TrackPoint3? aim = null)
         {
+            if(moving.IsCrossing)return LevelCrossing.Propose(moving,session,aim);
             var p = new ScenicProposal { candidate = moving.Copy() };
             p.candidate.RailMount = null;
             p.candidate.baseMm = 0;

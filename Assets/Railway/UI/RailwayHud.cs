@@ -269,11 +269,14 @@ namespace ModelRailway
             bool point=sim.SelectedTrack!=null&&sim.SelectedTrack.spec.IsPoint;
             var signal=sim.SelectedScenic;
             bool hasSignal=signal?.IsSignal==true;
-            pointSwitchButton.interactable=(point||hasSignal)&&!sim.HasPlacement;
-            pointSwitchButton.GetComponentInChildren<TMP_Text>().text=hasSignal?"Signal: "+signal.AspectLabel+" / cycle [U]":
-                point?"Point: "+(sim.SelectedTrack.selectedRoute==0?"Through":"Branch")+" / switch [U]":"Select a point or signal [U]";
+            bool hasCrossing=signal?.IsCrossing==true;
+            pointSwitchButton.interactable=(point||hasSignal||hasCrossing)&&!sim.HasPlacement;
+            pointSwitchButton.GetComponentInChildren<TMP_Text>().text=hasCrossing?
+                (signal.CrossingClosed?"Road closed / open [U]":"Road open / close [U]"):
+                hasSignal?"Signal: "+signal.AspectLabel+" / cycle [U]":
+                point?"Point: "+(sim.SelectedTrack.selectedRoute==0?"Through":"Branch")+" / switch [U]":"Select a point, signal or crossing [U]";
             pointPower.gameObject.SetActive(true);
-            if(hasSignal){pointPower.text=signal.Definition.label;pointPower.color=Palette.Muted;}
+            if(hasSignal||hasCrossing){pointPower.text=signal.Definition.label;pointPower.color=Palette.Muted;}
             else if(!point){pointPower.text="Select a turnout to inspect its route and power.";pointPower.color=Palette.Muted;}
             else
             {

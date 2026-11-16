@@ -38,8 +38,8 @@ namespace ModelRailway.Editor
             Check(last.kind==PlacementKind.Fitted,"1006/1005 oval closes with physical fitting");
             Check(!c.Endpoint.HasValue,"closed running route stops automatic advance");
             Check(point.links.All(l=>l.HasValue),"all three turnout ports connected");
-            Check(s.layout.tracks.Sum(t=>t.jointAdjustmentsMm.Sum())/2<=2+1e-8,"shared circuit budget");
-            Check(s.layout.tracks.All(t=>t.jointAdjustmentsMm.All(x=>x<=0.25+1e-10)),"joint budgets");
+            Check(s.layout.tracks.Sum(t=>t.jointAdjustmentsMm.Sum())/2<=TrackFittingProfile.DefaultCircuitLimitMm+1e-8,"shared circuit budget");
+            Check(s.layout.tracks.All(t=>t.jointAdjustmentsMm.All(x=>x<=TrackFittingProfile.DefaultJointLimitMm+1e-10)),"joint budgets");
             return s;
         }
         [MenuItem("Railway/Verify construction experience")]
@@ -234,7 +234,7 @@ namespace ModelRailway.Editor
             var upper = construction.Place(raised, new LayoutHistory());
             Check(upper.Allowed && upper.preview.elevationMm == 40 &&
                 TrackElevation.Supports(raised.layout).Any(s => s.trackId == upper.preview.id), "level raised flex carries supports");
-            var v10 = LayoutPersistence.Serialize(new LayoutSession()).Replace("\"version\":16", "\"version\":10");
+            var v10 = LayoutPersistence.Serialize(new LayoutSession()).Replace("\"version\":18", "\"version\":10");
             Check(LayoutPersistence.Deserialize(v10).layout.tracks.Count == 0, "version 10 remains readable");
         }
 
@@ -343,8 +343,9 @@ namespace ModelRailway.Editor
                 Check(PlacementValidation.Commit(s,c.Candidate,disconnected:true).Allowed&&c.Candidate.links.All(l=>!l.HasValue),"intentional disconnected placement allowed");
             }
             {
-                var s=Session();var candidate=new TrackModel(RailwayCatalogue.Track("s168"),new MmPoint(0,345));string before=LayoutPersistence.Serialize(s);
-                Check(!PlacementValidation.Evaluate(s,candidate).Allowed&&LayoutPersistence.Serialize(s)==before,"near incompatible gap rejected unchanged");
+                var s=Session();var candidate=new TrackModel(RailwayCatalogue.Track("s168"),new MmPoint(0,346));string before=LayoutPersistence.Serialize(s);
+                var rejected=PlacementValidation.Evaluate(s,candidate);
+                Check(!rejected.Allowed&&rejected.message.Contains("11 mm")&&LayoutPersistence.Serialize(s)==before,"gap beyond configured budget reports the measurement and leaves the layout unchanged");
                 candidate.origin=new MmPoint(0,335);var preview=PlacementValidation.Evaluate(s,candidate);var commit=PlacementValidation.Commit(s,candidate);
                 Check(preview.kind==PlacementKind.Exact&&commit.kind==preview.kind,"drag exact preview matches commit");
                 candidate=new TrackModel(RailwayCatalogue.Track("s670"),new MmPoint(0,1900));Check(!PlacementValidation.Evaluate(s,candidate).Allowed,"out of board rejected");

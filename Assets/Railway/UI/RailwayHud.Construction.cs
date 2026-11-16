@@ -41,7 +41,7 @@ namespace ModelRailway
                 button.gameObject.name="Track "+spec.id;button.GetComponentInChildren<TMP_Text>().fontSize=14;
                 ((RectTransform)button.transform).sizeDelta=new Vector2(292,38);catalogueButtons[spec.id]=button;
             }
-            trackControls=Rect("Track construction controls",parent,0,0,320,520);
+            trackControls=Rect("Track construction controls",parent,0,0,320,642);
             extendButton=Button("Extend track",trackControls,"Extend from endpoint [E]",14,0,292,28,sim.ToggleConstruction,Palette.Green);
             entryButton=Button("Reverse entry",trackControls,"Entry / flip [F]",14,32,144,28,sim.FlipConstruction);entryButton.GetComponentInChildren<TMP_Text>().fontSize=13;
             branchButton=Button("Branch continuation",trackControls,"Branch [C]",162,32,144,28,sim.ToggleConstructionBranch);branchButton.GetComponentInChildren<TMP_Text>().fontSize=13;
@@ -55,6 +55,16 @@ namespace ModelRailway
             elevateButton=Button("Elevate selection",trackControls,"Elevate selected track",14,272,292,32,sim.BeginLift);
             Text("Track accessories",trackControls,"TRACK ACCESSORIES",14,318,292,24,16,Palette.Accent);
             DragButton(trackControls,"Buffer stop\n<size=12>Snaps along straights and curves</size>",348,()=>sim.BeginScenic(ScenicCatalogue.BufferStop.id)).name="Track buffer stop";
+            Text("Level crossings",trackControls,"LEVEL CROSSING TRACK",14,400,292,24,16,Palette.Accent);
+            float accessoryY=430;
+            foreach(var crossing in ScenicCatalogue.Crossings)
+            {
+                string fit=crossing.crossingTracks==1?"168 mm · track included":"168 mm · two tracks on 67 mm centres";
+                var entry=DragButton(trackControls,crossing.label+"\n<size=12>"+fit+"</size>",accessoryY,()=>sim.BeginScenic(crossing.id));
+                entry.name="Track "+crossing.id;
+                entry.GetComponentInChildren<TMP_Text>().fontSize=14;
+                accessoryY+=52;
+            }
             RefreshCatalogue();
         }
         public void SetCatalogueFilter(string filter)

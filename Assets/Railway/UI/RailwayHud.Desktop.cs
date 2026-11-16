@@ -180,7 +180,8 @@ namespace ModelRailway
             Text("Fitting heading",parent,"PHYSICAL TRACK FITTING",14,244,292,26,18,Palette.Accent);
             Text("Joint limit label",parent,"Per joint / mm",14,284,140,24,14,Palette.Muted);
             Text("Circuit limit label",parent,"Per circuit / mm",166,284,140,24,14,Palette.Muted);
-            jointLimit=Input("Joint fitting limit",parent,"0.25",14,314,140);circuitLimit=Input("Circuit fitting limit",parent,"2",166,314,140);
+            jointLimit=Input("Joint fitting limit",parent,sim.Layout.fitting.defaultProfile.longitudinalAdjustmentPerJointMm.ToString("R",Invariant),14,314,140);
+            circuitLimit=Input("Circuit fitting limit",parent,sim.Layout.fitting.defaultProfile.maximumCircuitAdjustmentMm.ToString("R",Invariant),166,314,140);
             Button("Apply fitting limits",parent,"Apply default fitting limits",14,366,292,36,()=>
             {if(Number(jointLimit.text,out double joint)&&Number(circuitLimit.text,out double circuit))sim.SetFittingLimits(joint,circuit);else sim.SetMessage("Enter finite fitting limits in millimetres.");});
             Text("Fitting help",parent,"Limits apply to new fitting proposals. Existing joints retain their adjustments.",14,420,292,58,14,Palette.Muted);

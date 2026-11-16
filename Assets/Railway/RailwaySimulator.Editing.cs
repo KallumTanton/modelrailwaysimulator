@@ -40,10 +40,13 @@ namespace ModelRailway
         }
         object ResolvePick(RaycastHit[] hits)
         {
+            if(connecting)
+                return hits.Select(hit=>hit.collider.GetComponentInParent<TrackView>()).FirstOrDefault(view=>view!=null)?.Model;
             var ramp=hits.Select(hit=>hit.collider.GetComponentInParent<UncouplingRampView>()).FirstOrDefault(view=>view!=null);
             if(ramp!=null)return ramp.Model;
-            var buffer=hits.Select(hit=>hit.collider.GetComponentInParent<ScenicView>()).FirstOrDefault(view=>view!=null&&view.Model.IsBufferStop);
-            if(buffer!=null)return buffer.Model;
+            var accessory=hits.Select(hit=>hit.collider.GetComponentInParent<ScenicView>())
+                .FirstOrDefault(view=>view!=null&&(view.Model.IsBufferStop||view.Model.IsCrossing));
+            if(accessory!=null)return accessory.Model;
             foreach(var hit in hits)
             {
                 var track=hit.collider.GetComponentInParent<TrackView>();
@@ -58,10 +61,12 @@ namespace ModelRailway
         void StartObjectDrag()
         {
             var model=pendingDrag;pendingDrag=null;if(model==null)return;
+            if(model is ScenicModel crossing && crossing.CrossingOwnsTracks)
+                model=crossing.RailMount.Value.track;
             BeginEdit("Move "+(model is TrackModel?"track circuit":"object"));existingHeld=true;
             if(model is TrackModel track)
             {
-                movement=new TrackMovement(Layout,SelectedTracks,track);grabOffset=pointerBoardStart-track.origin;initialYaw=track.yawRadians;rotationRadians=0;
+                movement=new TrackMovement(Layout,SelectedTracks.Append(track),track);grabOffset=pointerBoardStart-track.origin;initialYaw=track.yawRadians;rotationRadians=0;
                 Message="Moving "+movement.tracks.Count+" connected track pieces. Q / R rotates the whole circuit.";
             }
             else if(model is ControllerModel c){heldController=c;grabOffset=pointerBoardStart-c.position;controllerPreview=controllerViews[c.id];}
@@ -141,6 +146,7 @@ namespace ModelRailway
             }
             if(selected.Count==0){Message="Select an object or hold a catalogue item to delete it.";return;}
             EndControlEdit();string before=LayoutPersistence.Serialize(Session);var tracks=new HashSet<TrackModel>(SelectedTracks);
+            LevelCrossing.IncludeOwnedRails(Session,tracks,selected);
             if(!deleteArmed&&tracks.Any(t=>t.links.Any(l=>l.HasValue)))
             {
                 int joins=TrackMovement.Detach(Layout,tracks);
@@ -155,7 +161,8 @@ namespace ModelRailway
             Layout.tracks.RemoveAll(t=>tracks.Contains(t));
             foreach(var controller in Session.controllers)if(controller.feeder!=null&&tracks.Contains(controller.feeder))controller.feeder=null;
             Session.controllers.RemoveAll(c=>selected.Contains(c.id));
-            Session.scenics.RemoveAll(s=>selected.Contains(s.id)||s.RailMount is TrackCursor mount&&tracks.Contains(mount.track));
+            Session.scenics.RemoveAll(s=>selected.Contains(s.id)||s.RailMount is TrackCursor mount&&tracks.Contains(mount.track)||
+                s.CrossingCompanion!=null&&tracks.Contains(s.CrossingCompanion));
             Session.ramps.RemoveAll(r=>selected.Contains(r.id)||tracks.Contains(r.cursor.track));
             foreach(var s in Session.Stock.ToArray())if(selected.Contains(s.id)||tracks.Contains(s.cursor.track)||!s.CanOccupy(s.cursor))CouplingSystem.RemoveStock(Session,s);
             History.Record("Delete selected objects",before,LayoutPersistence.Serialize(Session));selected.Clear();primarySelection=null;deleteArmed=false;SyncViews();Message="Selected objects deleted. Ctrl+Z undoes.";
@@ -168,23 +175,33 @@ namespace ModelRailway
             if(!double.IsFinite(xMm)||!double.IsFinite(zMm)||!double.IsFinite(yawDegrees)){Message="Enter finite measurements.";return;}
             BeginEdit("Set exact circuit pose");var move=new TrackMovement(Layout,SelectedTracks,anchor);
             move.Apply(new MmPoint(xMm,zMm),yawDegrees*Math.PI/180-anchor.yawRadians);
-            if(!move.Fits(Layout)){move.Restore();editBefore=null;Message="Circuit would extend beyond the board.";return;}
+            if(!move.Fits(Layout))
+            {
+                Message=LevelCrossing.MountsFit(Session)?"Circuit would extend beyond the board.":"The move would displace a level crossing. Move both lines together or remove the crossing.";
+                move.Restore();editBefore=null;return;
+            }
             move.Connect(Layout);FinishEdit();Message=Layout.lastFitting?.message??"Applied double-precision pose to the entire connected circuit.";
         }
         public void ToggleSelectedRamps()=>ToggleSelectedSwitches();
         public void ToggleSelectedSwitches()
         {
-            if(HasPlacement){Message="Finish placement before switching a point, ramp or signal.";return;}
+            if(HasPlacement){Message="Finish placement before operating railway controls.";return;}
             var ramps=Session.ramps.Where(r=>selected.Contains(r.id)).ToArray();var points=SelectedTracks.Where(t=>t.spec.IsPoint).ToArray();
             var signals=Session.scenics.Where(s=>s.IsSignal&&selected.Contains(s.id)).ToArray();
-            if(ramps.Length==0&&points.Length==0&&signals.Length==0){Message="Select a point, ramp or signal, then press U.";return;}
+            var crossings=Session.scenics.Where(s=>s.IsCrossing&&selected.Contains(s.id)).ToArray();
+            if(ramps.Length==0&&points.Length==0&&signals.Length==0&&crossings.Length==0){Message="Select a point, ramp, signal or level crossing, then press U.";return;}
             if(points.Any(p=>TurnoutOperations.Occupied(p,Session.Stock))){Message="Point is occupied. Clear the complete vehicle and couplings before switching.";return;}
             BeginEdit(signals.Length>0&&ramps.Length==0&&points.Length==0?"Cycle signal":"Switch selected railway controls");
             foreach(var point in points)point.selectedRoute=1-point.selectedRoute;
             foreach(var ramp in ramps)ramp.raised=!ramp.raised;
             foreach(var signal in signals)signal.CycleSignal();
+            foreach(var crossing in crossings)crossing.ToggleCrossing();
             FinishEdit();
-            Message=signals.Length==1&&ramps.Length==0&&points.Length==0
+            Message=crossings.Length>0
+                ? crossings.Length==1&&signals.Length+ramps.Length+points.Length==0
+                    ? crossings[0].Definition.label+": road "+(crossings[0].CrossingClosed?"closed.":"open.")
+                    : "Operated selected railway controls."
+                : signals.Length==1&&ramps.Length==0&&points.Length==0
                 ? signals[0].Definition.label+": "+signals[0].AspectLabel+"."
                 : points.Length==1&&ramps.Length==0&&signals.Length==0
                     ? points[0].spec.label+": "+(points[0].selectedRoute==0?"through route":"branch route")+" selected."

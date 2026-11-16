@@ -58,7 +58,7 @@ namespace ModelRailway.Editor
             Check(!curve.TrySetGrade(double.NaN, 0, grade), "non-finite grade profiles are rejected");
             string saved = LayoutPersistence.Serialize(session);
             var restored = LayoutPersistence.Deserialize(saved);
-            Check(LayoutPersistence.Serialize(restored) == saved, "version 16 grade and topology round trip exactly");
+            Check(LayoutPersistence.Serialize(restored) == saved, "version 18 grade and topology round trip exactly");
             Bits(restored.layout.tracks[1].RouteLength(0), curve.RouteLength(0), "restored length is bit-exact");
         }
         static void VerifyRollingStockCatalogue()
@@ -166,11 +166,11 @@ namespace ModelRailway.Editor
             var worldPoint=elevatedTrack.WorldPoint3(84);Bits(worldPoint.yMm,elevatedTrack.elevationMm,"flat 3D path carries authored track elevation");
             Near(elevatedTrack.WorldTangent3(84).Length,1,1e-14,"world-space track tangent stays unit length");
             string elevatedJson=LayoutPersistence.Serialize(elevatedSession);
-            Check(elevatedJson.Contains("\"version\":16")&&elevatedJson.Contains("\"yMm\":"+elevatedTrack.elevationMm.ToString("R",CultureInfo.InvariantCulture)),"version 16 stores track elevation as a round-trip double");
+            Check(elevatedJson.Contains("\"version\":18")&&elevatedJson.Contains("\"yMm\":"+elevatedTrack.elevationMm.ToString("R",CultureInfo.InvariantCulture)),"version 18 stores track elevation as a round-trip double");
             var elevatedCopy=LayoutPersistence.Deserialize(elevatedJson);Bits(elevatedCopy.layout.tracks[0].elevationMm,elevatedTrack.elevationMm,"track elevation round trips bit-exactly");
-            var legacyV9=LayoutPersistence.Deserialize(elevatedJson.Replace("\"version\":16","\"version\":9")).layout.tracks[0];
+            var legacyV9=LayoutPersistence.Deserialize(elevatedJson.Replace("\"version\":18","\"version\":9")).layout.tracks[0];
             Check(legacyV9.GradeProfile==null&&legacyV9.elevationMm==elevatedTrack.elevationMm,"version 9 remains level at its saved height");
-            string legacyV8=elevatedJson.Replace("\"version\":16","\"version\":8").Replace(",\"yMm\":"+elevatedTrack.elevationMm.ToString("R",CultureInfo.InvariantCulture),"");
+            string legacyV8=elevatedJson.Replace("\"version\":18","\"version\":8").Replace(",\"yMm\":"+elevatedTrack.elevationMm.ToString("R",CultureInfo.InvariantCulture),"");
             Near(LayoutPersistence.Deserialize(legacyV8).layout.tracks[0].elevationMm,0,0,"version 8 track migrates to zero elevation");
             var levels=new LayoutModel();var lower=new TrackModel(RailwayCatalogue.Track("s168"),new MmPoint(0,0));var upper=new TrackModel(RailwayCatalogue.Track("s168"),new MmPoint(0,168)){elevationMm=1};levels.tracks.Add(lower);levels.tracks.Add(upper);
             Check(levels.ConnectTouching(upper)==0&&!upper.links.Any(x=>x.HasValue),"flat track at another elevation does not join without a vertical path");

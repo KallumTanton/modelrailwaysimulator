@@ -8,6 +8,8 @@ namespace ModelRailway
         TrackModel heldTrack;ControllerModel heldController;RollingStockModel heldStock;UncouplingRampModel heldRamp;ScenicModel heldScenic;
         TrackView trackPreview;ControllerView controllerPreview;RollingStockView stockPreview;UncouplingRampView rampPreview;ScenicView scenicPreview;
         ScenicProposal scenicProposal;
+        TrackView[] crossingRailPreviews;
+        bool crossingPreviewDisconnected;
         Action repeatCatalogue;
         bool existingHeld,valid,connecting,reverseStock;
         public void BeginTrack(TrackDefinition definition)
@@ -44,9 +46,11 @@ namespace ModelRailway
         {
             var definition=ScenicCatalogue.Find(definitionId);if(definition==null)return;
             PreparePlacement("Place "+definition.label);heldScenic=new ScenicModel(definitionId);scenicPreview=View<ScenicView>(definition.label);scenicPreview.Build(heldScenic);
+            heldScenic.CrossingOwnsTracks=heldScenic.IsCrossing;
             repeatCatalogue=()=>BeginScenic(definitionId);
             Message=heldScenic.IsBufferStop ? "Drag onto a straight or curve." :
                 heldScenic.IsSignal ? "Aim beside the track to snap. F reverses the signal." :
+                heldScenic.IsCrossing ? "Place on the board or snap to open track ends. Q / R rotates. Select and press U to operate." :
                 "Drag onto the board. Compatible scenic sockets snap together. Hold Shift to align beside the nearest track. Q / R rotates.";
         }
         void PreparePlacement(string label)
@@ -64,7 +68,7 @@ namespace ModelRailway
             {
                 heldTrack.origin=point;heldTrack.yawRadians=rotationRadians;heldTrack.elevationMm=0;
                 if(!PlaceDisconnected)Layout.SnapPose(heldTrack);
-                var assessment=AssessDrag();valid=assessment.Allowed;trackPreview.Rebind(assessment.preview);
+                var assessment=AssessDrag();valid=assessment.Allowed;trackPreview.Rebind(assessment.preview);Message=assessment.message;
             }
             else if(heldController!=null)
             {
@@ -94,7 +98,18 @@ namespace ModelRailway
             {
                 var scenicRequest=heldScenic.Copy();
                 scenicRequest.xMm=point.x-grabOffset.x;scenicRequest.zMm=point.z-grabOffset.z;scenicRequest.yawRadians=initialYaw+rotationRadians;
-                if(scenicRequest.IsBufferStop || scenicRequest.IsSignal)
+                if(scenicRequest.CrossingOwnsTracks)
+                {
+                    if(scenicProposal==null||crossingPreviewDisconnected!=PlaceDisconnected||
+                        heldScenic.xMm!=scenicRequest.xMm||heldScenic.zMm!=scenicRequest.zMm||heldScenic.yawRadians!=scenicRequest.yawRadians)
+                    {
+                        heldScenic.xMm=scenicRequest.xMm;heldScenic.zMm=scenicRequest.zMm;heldScenic.yawRadians=scenicRequest.yawRadians;
+                        crossingPreviewDisconnected=PlaceDisconnected;
+                        scenicProposal=LevelCrossing.PlanTrackPiece(scenicRequest,Session,PlaceDisconnected);
+                        ShowCrossingRailPreview(scenicProposal.crossingTracks);
+                    }
+                }
+                else if(scenicRequest.IsBufferStop || scenicRequest.IsSignal || scenicRequest.IsCrossing)
                 {
                     scenicRequest.xMm=point.x; scenicRequest.zMm=point.z;
                     scenicRequest.ReverseFacing=scenicRequest.IsSignal && reverseStock;
@@ -107,11 +122,30 @@ namespace ModelRailway
                 scenicPreview.Rebind(scenicProposal.candidate);scenicPreview.ShowProposal(scenicProposal);Message=scenicProposal.Description;
             }
         }
+        void ShowCrossingRailPreview(TrackModel[] rails)
+        {
+            if(crossingRailPreviews==null)
+            {
+                crossingRailPreviews=new TrackView[rails.Length];
+                for(int i=0;i<rails.Length;i++)
+                {
+                    crossingRailPreviews[i]=View<TrackView>("Crossing rail preview");
+                    crossingRailPreviews[i].Build(rails[i]);
+                }
+            }
+            for(int i=0;i<rails.Length;i++)crossingRailPreviews[i].Rebind(rails[i]);
+        }
         bool NearestRail(MmPoint boardPoint, TrackPoint3? railPoint, out TrackCursor cursor)
             => railPoint.HasValue ? Layout.Nearest(railPoint.Value, out cursor) : Layout.Nearest(boardPoint, out cursor);
         public void CommitPlacement()
         {
-            if(heldScenic!=null){valid=scenicProposal!=null&&ScenicSnapService.Validate(scenicProposal,Session)==null;if(!valid){Message=scenicProposal==null?"Move onto the board first.":ScenicSnapService.Validate(scenicProposal,Session);return;}}
+            if(heldScenic!=null)
+            {
+                if(scenicProposal==null){Message="Move onto the board first.";return;}
+                string reason=heldScenic.CrossingOwnsTracks?scenicProposal.reason:ScenicSnapService.Validate(scenicProposal,Session);
+                if(reason!=null){Message=reason;return;}
+                valid=true;
+            }
             if(heldTrack!=null)valid=AssessDrag().Allowed;
             if(!valid){Message=heldTrack!=null?dragAssessment.message:"Invalid placement: keep track on the board, stock on clear rails, and ramps on straight track.";return;}
             if(movement!=null){int count=movement.tracks.Count;movement.Connect(Layout);movement=null;Message=Layout.lastFitting?.message??("Moved "+count+" connected pieces together.");}
@@ -134,7 +168,14 @@ namespace ModelRailway
                 selected.Add(heldStock.id);Message="Rolling stock placed. Tension locks couple when compatible ends meet.";
             }
             else if(heldRamp!=null){if(!existingHeld)Session.ramps.Add(heldRamp);selected.Add(heldRamp.id);Message="Ramp placed. Stop slack couplers over a raised ramp to uncouple; U toggles.";}
-            else if(heldScenic!=null){if(!ScenicSnapService.Commit(scenicProposal,Session)){Message=scenicProposal.reason;return;}selected.Add(heldScenic.id);primarySelection=heldScenic.id;Message=heldScenic.Definition.label+" placed.";}
+            else if(heldScenic!=null)
+            {
+                bool placed=heldScenic.CrossingOwnsTracks
+                    ? LevelCrossing.CommitTrackPiece(heldScenic,Session,PlaceDisconnected,out scenicProposal)
+                    : ScenicSnapService.Commit(scenicProposal,Session);
+                if(!placed){Message=scenicProposal.reason;return;}
+                selected.Add(heldScenic.id);primarySelection=heldScenic.id;Message=heldScenic.Definition.label+" placed.";
+            }
             var repeat=repeatCatalogue;
             double repeatRotation=rotationRadians;
             bool repeatFacing=reverseStock;
@@ -162,6 +203,11 @@ namespace ModelRailway
                 RemovePreview(trackPreview);RemovePreview(controllerPreview);RemovePreview(stockPreview);RemovePreview(rampPreview);
             }
             RemovePreview(scenicPreview);scenicProposal=null;
+            if(crossingRailPreviews!=null)
+            {
+                foreach(var rail in crossingRailPreviews)RemovePreview(rail);
+                crossingRailPreviews=null;
+            }
             heldTrack=null;heldController=null;heldStock=null;heldRamp=null;heldScenic=null;trackPreview=null;controllerPreview=null;stockPreview=null;rampPreview=null;scenicPreview=null;
             dragAssessment=null;dragState=dragPose=null;
             movement=null;existingHeld=false;valid=false;grabOffset=default;rotationRadians=0;

@@ -8,8 +8,8 @@ The prototype `TrackFittingProfile` defaults are:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `longitudinalAdjustmentPerJointMm` | 0.25 mm | Maximum full separation at one eligible physical joint. |
-| `maximumCircuitAdjustmentMm` | 2 mm | Sum of adjustments over the connected physical circuit, counting each reciprocal joint once. |
+| `longitudinalAdjustmentPerJointMm` | 1 mm | Maximum full separation at one eligible physical joint. |
+| `maximumCircuitAdjustmentMm` | 10 mm | Sum of adjustments over the connected physical circuit, counting each reciprocal joint once. |
 | `eligible` | true | Both components must allow adjustment at a joint. Exact connections remain possible when fitting is disabled. |
 
 **Board > Physical Track Fitting** exposes both default limits, with a shortcut from Room. Changes are undoable and saved with the layout. Reducing a limit below an existing fit is rejected; it does not silently move or disconnect existing work. Zero disables the corresponding adjustment allowance. Templates retain the current fitting settings.
@@ -26,7 +26,7 @@ Each layout owns `layout.fitting`, a `TrackFittingSettings`. Resolution order, h
 
 For example, configuration code can assign `layout.fitting.catalogues["custom-catalogue"] = new TrackFittingProfile { id = "custom-fitting", longitudinalAdjustmentPerJointMm = 0.2, maximumCircuitAdjustmentMm = 1.5 };`. Component definitions supply their generic catalogue/system identities. The current catalogue uses `standard` for both. Register future definitions and their scale data through the existing catalogue mechanism; the fitting solver itself does not look up scale or gauge.
 
-At a joint the lower of the two resolved per-joint limits applies. The lowest resolved circuit limit among the connected components bounds the complete physical component, including inactive turnout branches. This is deliberately also a bound on every contained loop: two loops joined together do **not** acquire separate 2 mm allowances. Separate, unconnected circuits have independent budgets.
+At a joint the lower of the two resolved per-joint limits applies. The lowest resolved circuit limit among the connected pieces bounds the complete physical component, including inactive turnout branches and every contained loop. Separate, unconnected circuits have independent budgets. Saved fitting profiles retain their configured values.
 
 ## Geometry and solver
 
@@ -39,6 +39,12 @@ Each joint stores its full adjustment on both reciprocal endpoint records, with 
 The solver builds cycle closure equations from a spanning tree over the complete physical component, with both branches of turnouts represented. It uses deterministic double-precision projections to find a feasible set of bounded adjustments satisfying all cycles and the shared circuit budget. It keeps the target piece fixed, proposes translations for the rest, and checks closure to `1e-8` mm, board bounds, stock, couplings and ramps before retaining the result. A rejected proposal restores poses, links, adjustment values and stock/ramp cursors exactly. Iteration and matrix-size limits produce an explicit rejection if a complex case cannot be solved; no approximate connection is committed.
 
 New exact joins use `1e-8` mm geometric tolerance. Ordinary endpoint snapping still captures nearby placement candidates; that capture distance is **not** an allowance for connecting a gap. A fit that cannot satisfy the constraints remains unconnected and reports why. Placement of a piece and any distributed fitting share the existing single undo transaction.
+
+An integrated double level crossing adds a rigid translation constraint between its two rail bodies. If the fit reaches either line, the solver can use eligible joints on both lines while preserving the crossing's authored rail spacing and alignment. The crossing constraint adds no electrical or traversal connection and consumes no joint allowance. Separate physical circuits still have separate budgets until a physical joint connects them.
+
+Level seams can distribute fitting adjustments even in circuits that include gradients. At a sloping seam, the existing height difference and common slope determine the longitudinal clearance. Previously fitted sloping seams keep their saved clearance. The solver retains each piece's authored elevation, grade, and yaw, and checks that every resulting seam closes in 3D. Stock, ramps, and track-anchored measurements follow the developed length of the joiner.
+
+When allowances prevent a fit, the placement message reports the largest joint and highest circuit total from a feasible longitudinal solution. It rounds upward to 0.001 mm so the displayed allowances can be entered directly. The figures describe one workable solution. Angular mismatch, incompatible geometry and unavailable eligible joints can prevent closure regardless of the numerical limits.
 
 Detaching or deleting a joint clears its adjustment on both ends, while preserving internal adjustments in a retained selection. Circuit movement rotates/translates existing fitted geometry rigidly. Reconnecting uses the current total budget, rather than incrementing an allowance each time. Switching a turnout never changes its stored pose, connections or fitting.
 

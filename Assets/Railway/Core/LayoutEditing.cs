@@ -53,6 +53,18 @@ namespace ModelRailway
         {
             this.anchor = anchor;
             foreach(var t in selection) tracks.UnionWith(layout.Component(t));
+            if(layout.session?.scenics.Any(s=>s.CrossingOwnsTracks)==true)
+            {
+                int previous;
+                do
+                {
+                    previous=tracks.Count;
+                    var before=new HashSet<TrackModel>(tracks);
+                    LevelCrossing.IncludeOwnedRails(layout.session,tracks);
+                    foreach(var rail in tracks.Where(t=>!before.Contains(t)).ToArray())
+                        tracks.UnionWith(layout.Component(rail));
+                } while(tracks.Count>previous);
+            }
             foreach(var t in tracks) original[t] = (t.origin, t.elevationMm, t.yawRadians);
         }
         public void Restore() { foreach(var p in original) { p.Key.origin = p.Value.origin; p.Key.elevationMm=p.Value.elevation; p.Key.yawRadians = p.Value.yaw; } }
@@ -66,7 +78,8 @@ namespace ModelRailway
                 p.Key.yawRadians = p.Value.yaw + deltaRadians;
             }
         }
-        public bool Fits(LayoutModel layout) => tracks.All(t => layout.Fits(t));
+        public bool Fits(LayoutModel layout) => tracks.All(t => layout.Fits(t)) &&
+            (layout.session == null || LevelCrossing.MountsFit(layout.session));
         public bool Snap(LayoutModel layout, double captureMm = 25)
         {
             TrackEnd? source = null, target = null; double best = captureMm;

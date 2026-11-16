@@ -8,6 +8,8 @@ namespace ModelRailway
         GameObject highlight; Renderer highlightRenderer;
         Mesh rampMesh;
         Transform semaphoreArm;
+        Transform[] crossingPivots;
+        bool? displayedCrossingClosed;
         Renderer[] signalLamps;
         int displayedAspect;
         static readonly Color[] LitAspect = {new Color(.95f,.12f,.08f),new Color(1f,.75f,.08f),new Color(.17f,.92f,.30f)};
@@ -21,6 +23,7 @@ namespace ModelRailway
         public void Build(ScenicModel model)
         {
             Model=model;
+            crossingPivots=null;displayedCrossingClosed=null;
             semaphoreArm=null; signalLamps=null; displayedAspect=-1;
             var d=model.Definition;
             float w=(float)(d.widthMm/1000), h=(float)(d.heightMm/1000), l=(float)(d.lengthMm/1000);
@@ -54,6 +57,9 @@ namespace ModelRailway
                     RailVisual.Shape("Tower tank",transform,new Vector3(0,h*.83f,0),new Vector3(w,h*.32f,l),Palette.Muted,collider:true);break;
                 case "box":
                     RailVisual.Shape("Store box",transform,new Vector3(0,h*.5f,0),new Vector3(w,h,l),wood,collider:true);break;
+                case "crossing-gates":
+                case "crossing-barriers":
+                    crossingPivots=LevelCrossingVisual.Build(transform,d);break;
                 case "buffer-stop":
                     for(int side=-1;side<=1;side+=2)
                     {
@@ -143,6 +149,11 @@ namespace ModelRailway
                 if(signalLamps!=null)
                     for(int i=0;i<signalLamps.Length;i++)
                         signalLamps[i].sharedMaterial=RailVisual.Material(i==displayedAspect?LitAspect[i]:LitAspect[i]*.16f);
+            }
+            if(crossingPivots!=null&&displayedCrossingClosed!=Model.CrossingClosed)
+            {
+                displayedCrossingClosed=Model.CrossingClosed;
+                LevelCrossingVisual.Present(crossingPivots,Model.CrossingClosed);
             }
             if(highlight)highlight.SetActive(selected);
         }

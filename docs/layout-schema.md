@@ -1,6 +1,6 @@
 # Layout schema and construction reports
 
-The writer emits **version 16**. Versions 1–14 use the Garage, and version 15 adds the `attic` and `garden` room IDs. Version 16 saves `roomYawRadians` as one of four quarter-turn orientations. Older versions default to zero. Rotation applies to the room around the centred baseboard. Root `units` is `mm`. Board width and depth must each be finite, at least 300 mm, and at most the corresponding dimension of the rotated room minus 500 mm. Board thickness remains 12 mm and leg height 1000 mm. Every authoritative numeric geometry value is a double written with invariant-culture round-trip (`R`) formatting. Rotations are radians unless a field explicitly says degrees. No rendered transform is serialized.
+The writer emits **version 18**. Versions 1–14 use the Garage, and version 15 adds the `attic` and `garden` room IDs. Version 16 saves `roomYawRadians` as one of four quarter-turn orientations. Older versions default to zero. Rotation applies to the room around the centred baseboard. Root `units` is `mm`. Board width and depth must each be finite, at least 300 mm, and at most the corresponding dimension of the rotated room minus 500 mm. Board thickness remains 12 mm and leg height 1000 mm. Every authoritative numeric geometry value is a double written with invariant-culture round-trip (`R`) formatting. Rotations are radians unless a field explicitly says degrees. No rendered transform is serialized.
 
 Track, electrical, stock, coupling and fitting schemas retain their previous fields and validation. Versions 1–4 receive zero fitting adjustments and default fitting settings. Version 5 adds fitting profiles and reciprocal adjustments; version 6 adds planning; version 7 adds scenery. Loading never refits track. Existing legacy turnout geometry remains loadable.
 
@@ -14,7 +14,7 @@ An optional `grade` object on a straight or curve stores `riseMm`, `startGrade`,
 
 Track cursors measure developed 3D distance. Rail positions, wheelsets, and endpoint tangents use the same path, while the catalogue dimensions and plan footprint are retained. Construction CSV reports the catalogue length in `length_mm` and the developed route length, including joint extensions, in `fitted_route0_length_mm`.
 
-Joins require matching 3D positions and opposing outward tangents. Existing fitting adjustments are preserved. The planar fitting solver leaves graded circuits alone, so new joins in those circuits require exact alignment.
+Joins require matching 3D positions and opposing outward tangents. Fitting keeps authored elevations and grade profiles fixed. At a sloping seam, the height difference and existing slope determine the only allowable longitudinal gap. Existing saves load with their recorded adjustments.
 
 The optional `supportSleeperInterval` is 30 on shallow runs and defaults to 24 when absent. Supports are derived from the sleeper stations and links when the layout loads. See [graded construction](construction-experience.md#graded-construction) for the placement rules.
 
@@ -35,6 +35,10 @@ Buffer stops and snapped signals store a track ID, route, direction, and develop
 ## Scenery (version 8)
 
 Each `scenics` entry has a unique `id`, `definitionId`, `xMm`, `zMm`, `yawRadians`, `baseMm` and `geometry` snapshot. Base elevation is measured above the board and must be finite, 0–3000 mm. Pose and rotated footprint must fit the board. Legacy overlaps are retained on import; new placements reject platform intersections.
+
+Version 17 level crossings use the scenic rail mount for their primary straight and store `crossingClosed` for the road state. Double crossings also store the second straight's stable ID as `crossingCompanion`. Both tracks must remain aligned at the same elevation.
+
+Version 18 integrated crossings set `crossingOwnsTracks`. Their one or two full-length rails use ordinary track records and have independent reciprocal links. The crossing owns the rails for moving and deleting the complete assembly. Earlier scenic crossings retain their original attachment semantics.
 
 `geometry` contains `geometryId`, `label`, `category`, `visualKind`, `socketType`, `widthMm`, `heightMm`, `lengthMm`, and `sockets`. Width/length are positive and at most 5500 mm; height is positive and at most 3000 mm. Supported primitive kinds are those used by the catalogue. Empty `socketType` denotes a non-platform prop for placement support/overlap policy; individual sockets carry their own compatibility data.
 

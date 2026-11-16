@@ -177,7 +177,8 @@ namespace ModelRailway
                 {
                     if(PointerBoard(out var point))
                     {
-                        var railPoint = heldStock != null || heldRamp != null || heldScenic?.IsBufferStop == true
+                        var railPoint = heldStock != null || heldRamp != null || heldScenic?.IsBufferStop == true ||
+                            (heldScenic?.IsCrossing == true && !heldScenic.CrossingOwnsTracks)
                             ? PointerElevatedRail() : null;
                         UpdatePlacement(point, heldScenic != null && keyboard.shiftKey.isPressed, railPoint);
                     }

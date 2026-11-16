@@ -15,6 +15,8 @@ namespace ModelRailway.Editor
         public static LayoutSession Example()
         {
             var session = new LayoutSession(); session.layout.widthMm = 1800; session.layout.depthMm = 2500;
+            session.layout.fitting.defaultProfile.longitudinalAdjustmentPerJointMm = 0.25;
+            session.layout.fitting.defaultProfile.maximumCircuitAdjustmentMm = 2;
             string[] ids = { "s335", "s335", "s168", "p-small-v2-r", "r2-45", "r2-45", "r2-45", "r2-45", "s335", "s335", "s335", "r2-45", "r2-45", "r2-45", "r2-45" };
             var origin = new MmPoint(-438, -503); double yaw = 0;
             for (int i = 0; i < ids.Length; i++)
@@ -32,7 +34,8 @@ namespace ModelRailway.Editor
         {
             // The shorter side has exactly four parallel, eligible joints.
             for (int i = 0; i < s.layout.tracks.Count; i++)
-                s.layout.tracks[i].fittingOverride = new TrackFittingProfile { eligible = i >= 7 && i <= 11 };
+                s.layout.tracks[i].fittingOverride = new TrackFittingProfile { eligible = i >= 7 && i <= 11,
+                    longitudinalAdjustmentPerJointMm = 0.25, maximumCircuitAdjustmentMm = 2 };
         }
         static void RejectUnchanged(LayoutSession s, string reason)
         {
@@ -41,9 +44,100 @@ namespace ModelRailway.Editor
         }
         [MenuItem("Railway/Verify physical track fitting")]
         public static void RunMenu() => Debug.Log(RunAll());
+
+        static void VerifyRigidCrossing()
+        {
+            var session = new LayoutSession();
+            var layout = session.layout;
+            layout.widthMm = 2200;
+            double yaw = Math.PI / 2;
+            var crossing = new ScenicModel("crossing-double-gates", new MmPoint(588,-33.5), yaw);
+            Check(LevelCrossing.CommitTrackPiece(crossing,session,true,out var placement),placement.reason);
+            var inner = placement.candidate.RailMount.Value.track;
+            var outer = placement.candidate.CrossingCompanion;
+            var straight = RailwayCatalogue.Track("s168");
+            var right = RailwayCatalogue.Track("p-small-v2-r");
+            var target = new TrackModel(right,new MmPoint(336,-67),-yaw);
+            var approach = new TrackModel(straight,new MmPoint(336,-67),yaw);
+            var first = new TrackModel(straight,new MmPoint(168,0),yaw);
+            var second = new TrackModel(straight,new MmPoint(336,0),yaw);
+            var left = new TrackModel(straight,new MmPoint(-168,0),yaw);
+            layout.tracks.AddRange(new[]{target,approach,first,second,left});
+            foreach (var track in new[]{approach,first,second}) layout.ConnectTouching(track);
+            var turnout = new TrackModel(right,new MmPoint(0,0),yaw);
+            var anchor = new EndpointReference(left.id,1);
+            Near(layout.fitting.defaultProfile.longitudinalAdjustmentPerJointMm,1,0,"new layouts default to 1 mm per joint");
+            Near(layout.fitting.defaultProfile.maximumCircuitAdjustmentMm,10,0,"new layouts default to 10 mm per circuit");
+            layout.fitting.defaultProfile.longitudinalAdjustmentPerJointMm = 0.25;
+            string before = LayoutPersistence.Serialize(session);
+            var rejected = PlacementValidation.Commit(session,turnout,anchor);
+            Check(!rejected.Allowed && LayoutPersistence.Serialize(session)==before,
+                "insufficient crossover allowance rejects atomically with the rigid crossing");
+            Check(rejected.message.Contains("mm at one joint")&&rejected.message.Contains("mm total"),
+                "the crossover rejection reports a workable allowance in millimetres");
+            layout.fitting.defaultProfile.longitudinalAdjustmentPerJointMm = 1;
+            var innerOrigin = inner.origin;
+            var outerOrigin = outer.origin;
+            Check(PlacementValidation.Commit(session,turnout,anchor).Allowed && turnout.links.All(e=>e.HasValue),
+                "second turnout closes all three ports alongside a rigid double crossing");
+            Near((inner.origin-innerOrigin).Length,0,1e-8,"fitting anchors the crossing");
+            Near((outer.origin-outerOrigin).Length,0,1e-8,"the companion rail retains its position");
+            Check(inner.links.All(e=>e?.track!=outer) && TrackFitting.Validate(layout,out _),
+                "rigid constraint is absent from physical topology and fitting metadata validates");
+            string saved = LayoutPersistence.Serialize(session);
+            Check(LayoutPersistence.Serialize(LayoutPersistence.Deserialize(saved))==saved,"rigid crossing crossover saves and loads exactly");
+        }
+
+        static void VerifyGradedJoint()
+        {
+            var session=new LayoutSession();
+            var layout=session.layout;
+            var spec=RailwayCatalogue.Track("s168");
+            const double grade=.03, gap=.75;
+            var lower=new TrackModel(spec,new MmPoint(0,-168)){elevationMm=10};
+            var upper=new TrackModel(spec,new MmPoint(0,gap)){elevationMm=10+168*grade+gap*grade};
+            Check(lower.TrySetGrade(168*grade,grade,grade)&&upper.TrySetGrade(168*grade,grade,grade),"3% gradient fixture");
+            layout.tracks.Add(lower);
+            var bad=new TrackModel(spec,upper.origin){elevationMm=upper.elevationMm};
+            Check(!PlacementValidation.Evaluate(session,bad,new EndpointReference(lower.id,1)).Allowed,
+                "different slopes reject a graded connection");
+            layout.tracks.Add(upper);
+            var cursor=new TrackCursor(upper,80,1);
+            var stock=new LocomotiveModel { placed=true,cursor=cursor };
+            session.locomotives.Add(stock);
+            session.ramps.Add(new UncouplingRampModel{cursor=cursor});
+            var anchor=new MeasurementAnchor{trackId=upper.id,distanceMm=80};
+            layout.measurements.Add(new MeasurementAnnotation{a=anchor});
+            string before=LayoutPersistence.Serialize(session);
+            var low=LayoutPersistence.Deserialize(before);
+            low.layout.fitting.defaultProfile.longitudinalAdjustmentPerJointMm=.5;
+            string limited=LayoutPersistence.Serialize(low);
+            var rejected=TrackFitting.TryConnect(low.layout,low.layout.tracks[1].End(0),low.layout.tracks[0].End(1));
+            Check(!rejected.success&&rejected.message.Contains("0.75 mm")&&LayoutPersistence.Serialize(low)==limited,
+                "sloping joint reports its required allowance and fails atomically");
+            var result=TrackFitting.TryConnect(layout,upper.End(0),lower.End(1));
+            Check(result.success&&TrackFitting.Validate(layout,out _),"matching 3% joints fit and validate in 3D");
+            Near(upper.jointAdjustmentsMm[0],gap,1e-10,"sloping seam allowance in plan millimetres");
+            Near((upper.End(0).Position3D-lower.End(1).Position3D).Length,0,1e-10,"sloping seam meets in all axes");
+            Near(stock.cursor.distanceMm-80,gap/2*Math.Sqrt(1+grade*grade),1e-10,"stock preserves its position along the authored body");
+            Near(session.ramps[0].cursor.distanceMm,stock.cursor.distanceMm,1e-10,"ramp follows developed joiner length");
+            Near(anchor.distanceMm,stock.cursor.distanceMm,1e-10,"measurement follows developed joiner length");
+            var at=new TrackCursor(lower,lower.RouteLength(0)-.1,1);
+            Check(at.Offset(.2,out var next)&&next.track==upper,"wheel cursor traverses the fitted sloping seam");
+            Near((next.Position3D-at.Position3D).Length,.2,1e-8,"developed distance across sloping join");
+            string saved=LayoutPersistence.Serialize(session);
+            Check(LayoutPersistence.Serialize(LayoutPersistence.Deserialize(saved))==saved,"sloping fit round trips exactly");
+
+            var placement=new LayoutSession();
+            placement.layout.tracks.Add(LayoutPersistence.Deserialize(before).layout.tracks[0]);
+            var candidate=LayoutPersistence.Deserialize(before).layout.tracks[1];
+            var assessment=PlacementValidation.Commit(placement,candidate);
+            Check(assessment.kind==PlacementKind.Fitted&&candidate.links[0].HasValue,"ordinary placement detects a small graded seam");
+        }
+
         public static string RunAll()
         {
-            assertions = 0; var s = Example();
+            assertions = 0; VerifyRigidCrossing(); VerifyGradedJoint(); var s = Example();
             Near((s.layout.tracks.Last().End(1).Position - s.layout.tracks[0].End(0).Position).Length, 1, 1e-8, "1006 versus 1005 mm mismatch");
             var dimensions = s.layout.tracks.Select(t => (t.spec.straightMm, t.spec.radiusMm, t.spec.angleDegrees, t.yawRadians)).ToArray();
             Check(s.layout.ConnectTouching(s.layout.tracks.Last()) == 1, "normal placement closes the 1 mm loop");
@@ -88,11 +182,13 @@ namespace ModelRailway.Editor
             foreach(var t in bounds.layout.tracks)t.origin+=new MmPoint(0,500);
             RejectUnchanged(bounds,"out-of-board fitting rejected");
             var low=Example();low.layout.fitting.defaultProfile.maximumCircuitAdjustmentMm=0.99;RejectUnchanged(low,"circuit budget enforced");
+            Check(Close(low).message.Contains("mm total"),"exhausted circuit budget reports the fit requirement");
             low=Example();FourJoints(low);foreach(var t in low.layout.tracks)t.fittingOverride.longitudinalAdjustmentPerJointMm=0.249;
             RejectUnchanged(low,"four joints below 0.25 cannot absorb 1 mm");
             var exact=Example();FourJoints(exact);Check(Close(exact).success,"four 0.25 mm joints close 1 mm");Near(Total(exact),1,1e-8,"full gap counted once");
             Check(exact.layout.tracks.SelectMany(t=>t.jointAdjustmentsMm).Count(g=>g>1e-8)==8,"exactly four reciprocal adjusted joints");
             var disabled=Example();disabled.layout.fitting.defaultProfile.eligible=false;RejectUnchanged(disabled,"ineligible joints remain rigid");
+            Check(Close(disabled).message.Contains("no longitudinal fit"),"an impossible fit does not claim a numeric allowance");
             var angular=Example();angular.layout.tracks.Last().yawRadians+=0.001;RejectUnchanged(angular,"angular error rejected");
             var invalid=Example();invalid.layout.fitting.defaultProfile.longitudinalAdjustmentPerJointMm=double.NaN;
             Check(!Close(invalid).success,"NaN profile rejected");
@@ -110,7 +206,7 @@ namespace ModelRailway.Editor
             {bool rejected=false;try{LayoutPersistence.Deserialize(corrupted);}catch(InvalidDataException){rejected=true;}Check(rejected,"malformed or over-budget fit rejected on load");}
             foreach(int version in new[]{1,2,3,4})
             {
-                var legacy=LayoutTemplates.Build("starter-circle",1800,1200);string old=LayoutPersistence.Serialize(legacy).Replace("\"version\":16","\"version\":"+version);
+                var legacy=LayoutTemplates.Build("starter-circle",1800,1200);string old=LayoutPersistence.Serialize(legacy).Replace("\"version\":18","\"version\":"+version);
                 var loaded=LayoutPersistence.Deserialize(old);Check(loaded.layout.tracks.All(t=>t.jointAdjustmentsMm.All(g=>g==0)),"legacy layout loads without fitting v"+version);
             }
             var detached=Example();FourJoints(detached);Check(Close(detached).success,"detach fixture fits");

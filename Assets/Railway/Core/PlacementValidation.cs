@@ -59,7 +59,15 @@ namespace ModelRailway
                 SupportSleeperInterval = candidate.SupportSleeperInterval,
                 selectedRoute = candidate.selectedRoute, fittingOverride = candidate.fittingOverride?.Copy()
             };
-            trial.layout.tracks.Add(placed); result.preview = placed;
+            trial.layout.tracks.Add(placed);
+            return ConnectInSnapshot(trial, placed, anchor, entryPort, disconnected, flexExit);
+        }
+
+        internal static PlacementAssessment ConnectInSnapshot(LayoutSession trial, TrackModel placed,
+            EndpointReference? anchor = null, int entryPort = 0, bool disconnected = false, EndpointReference? flexExit = null)
+        {
+            var result = new PlacementAssessment { kind = PlacementKind.Disconnected, preview = placed };
+            if (!trial.layout.Fits(placed)) return Reject(result, "Track would extend beyond the board.");
             if (!disconnected)
             {
                 if (anchor.HasValue)
@@ -86,7 +94,7 @@ namespace ModelRailway
                     var source = placed.End(e);
                     var targets = trial.layout.tracks.Where(t => t != placed)
                         .SelectMany(t => Enumerable.Range(0, t.links.Length).Where(p => trial.layout.CanConnectEnd(t,p)).Select(t.End))
-                        .Where(t => Math.Abs(source.Position3D.yMm - t.Position3D.yMm) <= TrackFitting.GeometryToleranceMm &&
+                        .Where(t => TrackFitting.CanMatchHeight(source,t) &&
                             (source.Position3D - t.Position3D).Length <= IntentCaptureMm && TrackVector3.Dot(source.Outward3D,t.Outward3D) < -0.98)
                         .OrderBy(t => (source.Position3D - t.Position3D).Length).ThenBy(t => t.track.id, StringComparer.Ordinal).ThenBy(t => t.end).ToList();
                     if (targets.Count == 0) continue;
@@ -100,6 +108,8 @@ namespace ModelRailway
                 return Reject(result, clearance <= TrackFitting.GeometryToleranceMm
                     ? "The new route is too close to another track."
                     : FormattableString.Invariant($"Crossing needs {TrackElevation.MinimumCrossingHeightMm:0} mm between track levels. This placement gives {clearance:0.#} mm."));
+            if(LevelCrossing.RailConflicts(trial,placed))
+                return Reject(result,"Track would overlap a level crossing base.");
             result.proposal = trial;
             result.message = result.kind == PlacementKind.Fitted ? "Physically fitted connection; adjustments remain within the joint and circuit limits." :
                 result.connections.Count > 0 ? "Exact connection. " + result.connections.Count + " joint(s)." : "Disconnected placement; endpoints remain open.";
@@ -110,20 +120,27 @@ namespace ModelRailway
             var connection = new PlacementConnection { sourcePort = source.end, target = new EndpointReference(target.track.id, target.end), kind = PlacementKind.Rejected };
             result.connections.Add(connection);
             if (!LayoutModel.Compatible(source.track, target.track)) { Reject(result, "Incompatible track system or gauge at the intended joint."); return false; }
-            if (Math.Abs(source.Position3D.yMm-target.Position3D.yMm)>TrackFitting.GeometryToleranceMm) { Reject(result, "Endpoint elevations differ; track fitting cannot change height."); return false; }
+            if (!TrackFitting.CanMatchHeight(source,target)) { Reject(result, "Endpoint heights cannot meet along the existing slope."); return false; }
             if ((source.Outward3D + target.Outward3D).Length > 1e-8) { Reject(result, "Endpoint angles do not match. Rotate/reverse the part, or use disconnected placement [G]."); return false; }
             double gap = (source.Position - target.Position).Length;
-            if (gap <= TrackFitting.GeometryToleranceMm)
+            if ((source.Position3D-target.Position3D).Length <= TrackFitting.GeometryToleranceMm)
             {
                 source.track.links[source.end] = target; target.track.links[target.end] = source;
                 if (TrackFitting.Validate(trial.layout, out _))
                 { connection.kind = PlacementKind.Exact; if (result.kind != PlacementKind.Fitted) result.kind = PlacementKind.Exact; return true; }
                 source.track.links[source.end] = null; target.track.links[target.end] = null;
             }
-            double maximum = Math.Min(trial.layout.fitting.Resolve(source.track).maximumCircuitAdjustmentMm, trial.layout.fitting.Resolve(target.track).maximumCircuitAdjustmentMm);
-            if (gap > maximum + TrackFitting.GeometryToleranceMm)
-            { Reject(result, "Intended joint exceeds the circuit fitting limit. Choose another part, or place disconnected [G]."); return false; }
-            var fit = TrackFitting.TryConnect(trial.layout, source, target);
+            double maximum = Math.Min(trial.layout.fitting.Resolve(source.track).maximumCircuitAdjustmentMm,
+                trial.layout.fitting.Resolve(target.track).maximumCircuitAdjustmentMm);
+            if (gap > maximum + TrackFitting.GeometryToleranceMm &&
+                !trial.layout.Component(source.track).Contains(target.track) &&
+                !trial.scenics.Any(s=>s.CrossingOwnsTracks && s.CrossingCompanion!=null))
+            {
+                Reject(result,"Endpoint gap is " + TrackFitting.RequiredMm(gap) +
+                    " mm. Circuit fitting limit is " + TrackFitting.RequiredMm(maximum) + " mm.");
+                return false;
+            }
+            var fit = TrackFitting.TryConnect(trial.layout,source,target);
             if (!fit.success) { Reject(result, fit.message); return false; }
             connection.kind = PlacementKind.Fitted; result.kind = PlacementKind.Fitted; return true;
         }
@@ -131,8 +148,15 @@ namespace ModelRailway
         {
             var result = Evaluate(session, candidate, anchor, entryPort, disconnected, flexExit);
             if (!result.Allowed) return result;
-            var trial = result.proposal;
-            session.layout.tracks.Add(candidate);
+            ApplySnapshot(session,result.proposal,new[]{candidate});
+            session.layout.lastFitting = new TrackFittingResult { success = true, adjusted = result.kind == PlacementKind.Fitted, message = result.message,
+                totalAdjustmentMm = session.layout.Component(candidate).Sum(t => t.jointAdjustmentsMm.Sum()) / 2 };
+            result.preview = candidate; return result;
+        }
+
+        internal static void ApplySnapshot(LayoutSession session, LayoutSession trial, TrackModel[] added)
+        {
+            session.layout.tracks.AddRange(added);
             var map = session.layout.tracks.ToDictionary(t => t.id);
             foreach (var copy in trial.layout.tracks)
             {
@@ -146,9 +170,11 @@ namespace ModelRailway
             var accessories = trial.scenics.Where(s => s.RailMount.HasValue).ToDictionary(s => s.id);
             foreach (var scenic in session.scenics)
                 if (accessories.TryGetValue(scenic.id,out var copy)) scenic.RailMount = Remap(copy.RailMount.Value);
-            session.layout.lastFitting = new TrackFittingResult { success = true, adjusted = result.kind == PlacementKind.Fitted, message = result.message,
-                totalAdjustmentMm = session.layout.Component(candidate).Sum(t => t.jointAdjustmentsMm.Sum()) / 2 };
-            result.preview = candidate; return result;
+            for(int i=0;i<session.layout.measurements.Count;i++)
+            {
+                var live=session.layout.measurements[i];var fitted=trial.layout.measurements[i];
+                live.a.distanceMm=fitted.a.distanceMm;live.b.distanceMm=fitted.b.distanceMm;
+            }
         }
     }
 }
