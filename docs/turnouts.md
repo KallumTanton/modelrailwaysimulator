@@ -63,7 +63,7 @@ For current profiles the radius is the analytic arc radius. For legacy fitted pr
 
 ## Verification
 
-`RailwayVerification.RunAll()` passes 583 assertions; `RailwayFeatureVerification.RunAll()` passes 251; `TurnoutVerification.RunAll()` passes 617: **1,451 total**. Tests cover four current profiles, six preserved legacy profiles, all three primary/secondary snap ports, rigid circuit motion, both travel directions, selected/inactive heel entry, DC routing/conflicts, frog pickup, occupancy locks, complete trains, persistence/history and modular substitutions.
+`TurnoutVerification.RunAll()` passes 617 assertions for four current profiles, six preserved legacy profiles, all three snap ports, rigid circuit motion, both travel directions, selected/inactive heel entry, DC routing/conflicts, frog pickup, occupancy locks, complete trains, persistence/history and modular substitutions. The current core and editing suites pass 784 and 251 assertions respectively; see [validation](validation.md) for the current combined totals.
 
 Live verification uses **Room > Templates > Turnout Junction**: four connected tracks, one loco, two coupled wagons and an analogue controller. Filter Straight/Curve/Point, select the point and use U to change route, then use D and throttle to drive through it. Clear stock before switching again. CLI verification also checks advancing frames, current console errors and a Game-view capture. See [the additional siding loops](templates.md) for closed circuits with small and large turnouts.
 
@@ -71,4 +71,4 @@ Checked in the running Editor on 4 November 2026: all three point ports connecte
 
 ## Physical fitting update — 8 November 2026
 
-Nominal authored dimensions above remain unchanged. Explicit longitudinal joint fitting accommodates feasible small loop mismatches without stretching track geometry. Configurable defaults are 0.25 mm per eligible joint and 2 mm total per connected circuit. Version 5 introduced joint allowances and fitting profiles; version 9 preserves them and adds double-precision track elevation. See [physical track fitting](track-fitting.md) for bounds, profile assignment, analytic traversal, persistence and verification.
+Nominal authored dimensions above remain unchanged. Explicit longitudinal joint fitting accommodates feasible small loop mismatches without stretching track geometry. Current play-testing defaults are 1 mm per eligible joint and 10 mm total per connected circuit. Version 5 introduced joint allowances and fitting profiles; version 9 added double-precision track elevation. Later schema versions preserve both. See [physical track fitting](track-fitting.md) for bounds, profile assignment, analytic traversal, persistence and verification.

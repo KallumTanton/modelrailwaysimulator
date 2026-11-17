@@ -9,25 +9,51 @@ using UnityEngine.UI;
 
 namespace ModelRailway
 {
+    /// <summary>Represents Railway Start Menu data and behavior.</summary>
     public sealed class RailwayStartMenu : MonoBehaviour
     {
+        /// <summary>Panel Width for this railway Start Menu.</summary>
         const float PanelWidth = 640;
+
+        /// <summary>Inner Width for this railway Start Menu.</summary>
         const float InnerWidth = 544;
+
+        /// <summary>Ui Font for this railway Start Menu.</summary>
         public TMP_FontAsset uiFont;
 
-        RectTransform canvas, page;
-        TMP_Text feedback;
-        Action back, roomBack;
-        RoomDefinition room;
-        bool opening, embedded;
+        /// <summary>Stores canvas and page for railway Start Menu.</summary>
+        RectTransform canvas,
+            page;
 
+        /// <summary>Feedback for this railway Start Menu.</summary>
+        TMP_Text feedback;
+
+        /// <summary>Stores back and room Back for railway Start Menu.</summary>
+        Action back,
+            roomBack;
+
+        /// <summary>Room for this railway Start Menu.</summary>
+        RoomDefinition room;
+
+        /// <summary>Stores opening and embedded for railway Start Menu.</summary>
+        bool opening,
+            embedded;
+
+        /// <summary>Updates start for railway Start Menu.</summary>
         void Start()
         {
-            if (embedded) return;
+            if (embedded)
+                return;
             Application.runInBackground = true;
-            if (!uiFont) uiFont = TMP_Settings.defaultFontAsset;
-            var ui = new GameObject("Start menu UI", typeof(RectTransform), typeof(Canvas),
-                typeof(CanvasScaler), typeof(GraphicRaycaster));
+            if (!uiFont)
+                uiFont = TMP_Settings.defaultFontAsset;
+            var ui = new GameObject(
+                "Start menu UI",
+                typeof(RectTransform),
+                typeof(Canvas),
+                typeof(CanvasScaler),
+                typeof(GraphicRaycaster)
+            );
             canvas = (RectTransform)ui.transform;
             canvas.SetParent(transform, false);
             ui.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
@@ -38,17 +64,26 @@ namespace ModelRailway
             var backdrop = Image(canvas, "Backdrop", 0, 0, 0, 0, Palette.Ink);
             Stretch(backdrop.rectTransform);
 
-            var events = new GameObject("Start menu EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+            var events = new GameObject(
+                "Start menu EventSystem",
+                typeof(EventSystem),
+                typeof(InputSystemUIInputModule)
+            );
             events.transform.SetParent(transform, false);
             roomBack = ShowMain;
             ShowMain();
         }
 
+        /// <summary>Updates update for railway Start Menu.</summary>
         void Update()
         {
-            if (!embedded && (Keyboard.current?.escapeKey.wasPressedThisFrame ?? false)) GoBack();
+            if (!embedded && (Keyboard.current?.escapeKey.wasPressedThisFrame ?? false))
+                GoBack();
         }
 
+        /// <summary>Updates open New Game Wizard for railway Start Menu.</summary>
+        /// <param name="font">TMP_Font Asset value supplied as font.</param>
+        /// <param name="returnToPause">Action value supplied as return To Pause.</param>
         internal void OpenNewGameWizard(TMP_FontAsset font, Action returnToPause)
         {
             embedded = true;
@@ -58,11 +93,14 @@ namespace ModelRailway
             ShowRooms();
         }
 
+        /// <summary>Updates go Back for railway Start Menu.</summary>
         internal void GoBack()
         {
-            if (!opening) back?.Invoke();
+            if (!opening)
+                back?.Invoke();
         }
 
+        /// <summary>Updates show Main for railway Start Menu.</summary>
         void ShowMain()
         {
             OpenPage("RailFoundary", null);
@@ -73,47 +111,79 @@ namespace ModelRailway
             Button(page, "Exit", 48, 438, InnerWidth, 59, WorkshopLaunch.Exit);
         }
 
+        /// <summary>Updates show Rooms for railway Start Menu.</summary>
         void ShowRooms()
         {
             OpenPage("Choose a room", roomBack);
             float y = 146;
             foreach (var option in RoomDefinition.All)
             {
-                Button(page, option.Name + "   ·   " + option.SizeLabel, 48, y, InnerWidth, 74, () =>
-                {
-                    room = option;
-                    ShowBoard();
-                });
+                Button(
+                    page,
+                    option.Name + "   ·   " + option.SizeLabel,
+                    48,
+                    y,
+                    InnerWidth,
+                    74,
+                    () =>
+                    {
+                        room = option;
+                        ShowBoard();
+                    }
+                );
                 y += 87;
             }
         }
 
+        /// <summary>Updates show Board for railway Start Menu.</summary>
         void ShowBoard()
         {
             OpenPage("Board dimensions", ShowRooms);
-            Text(page, "Selected room", room.Name + "   ·   " + room.SizeLabel, 48, 112, InnerWidth, 40, 24, Palette.Accent);
+            Text(
+                page,
+                "Selected room",
+                room.Name + "   ·   " + room.SizeLabel,
+                48,
+                112,
+                InnerWidth,
+                40,
+                24,
+                Palette.Accent
+            );
             Text(page, "Board limits", room.BoardLimits, 48, 165, InnerWidth, 42, 19, Palette.Muted);
             Text(page, "Width label", "Width (mm)", 48, 229, 260, 35, 20, Palette.Paper);
             Text(page, "Depth label", "Depth (mm)", 332, 229, 260, 35, 20, Palette.Paper);
             var width = Input("Width", "1800", 48, 270);
             var depth = Input("Depth", "1200", 332, 270);
-            Button(page, "Build layout", 48, 360, InnerWidth, 59, () =>
-            {
-                if (!double.TryParse(width.text, NumberStyles.Float, CultureInfo.InvariantCulture, out double w) ||
-                    !double.TryParse(depth.text, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) ||
-                    !room.FitsBoard(w, d))
+            Button(
+                page,
+                "Build layout",
+                48,
+                360,
+                InnerWidth,
+                59,
+                () =>
                 {
-                    feedback.text = "Enter dimensions within the room limits using a decimal point.";
-                    return;
-                }
-                var session = new LayoutSession();
-                session.layout.Room = room;
-                session.layout.widthMm = w;
-                session.layout.depthMm = d;
-                OpenWorkshop(session);
-            }, primary: true);
+                    if (
+                        !double.TryParse(width.text, NumberStyles.Float, CultureInfo.InvariantCulture, out double w)
+                        || !double.TryParse(depth.text, NumberStyles.Float, CultureInfo.InvariantCulture, out double d)
+                        || !room.FitsBoard(w, d)
+                    )
+                    {
+                        feedback.text = "Enter dimensions within the room limits using a decimal point.";
+                        return;
+                    }
+                    var session = new LayoutSession();
+                    session.layout.Room = room;
+                    session.layout.widthMm = w;
+                    session.layout.depthMm = d;
+                    OpenWorkshop(session);
+                },
+                primary: true
+            );
         }
 
+        /// <summary>Updates show Saves for railway Start Menu.</summary>
         void ShowSaves()
         {
             OpenPage("Load game", ShowMain);
@@ -128,29 +198,56 @@ namespace ModelRailway
                 var content = SaveList();
                 foreach (var save in saves)
                 {
-                    string detail = !save.available ? save.error ?? "Unavailable" :
-                        DateTime.TryParse(save.savedAtUtc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
-                            ? date.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) : "Saved layout";
-                    var row = Button(content, save.name + "\n" + detail, 0, 0, InnerWidth, 66,
-                        save.available ? () => LoadSave(save.id) : null);
+                    string detail =
+                        !save.available ? save.error ?? "Unavailable"
+                        : DateTime.TryParse(
+                            save.savedAtUtc,
+                            CultureInfo.InvariantCulture,
+                            DateTimeStyles.AssumeUniversal,
+                            out var date
+                        )
+                            ? date.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)
+                        : "Saved layout";
+                    var row = Button(
+                        content,
+                        save.name + "\n" + detail,
+                        0,
+                        0,
+                        InnerWidth,
+                        66,
+                        save.available ? () => LoadSave(save.id) : null
+                    );
                     row.gameObject.AddComponent<LayoutElement>().preferredHeight = 66;
                 }
             }
-            catch (Exception e) { feedback.text = "Could not list saves. " + e.Message; }
+            catch (Exception e)
+            {
+                feedback.text = "Could not list saves. " + e.Message;
+            }
         }
 
+        /// <summary>Loads save.</summary>
+        /// <param name="id">Stable identifier of the item to use.</param>
         void LoadSave(string id)
         {
             if (WorkshopLaunch.TryReadSave(id, out var session, out var save, out string error))
                 OpenWorkshop(session, save);
-            else feedback.text = "Could not load the layout. " + error;
+            else
+                feedback.text = "Could not load the layout. " + error;
         }
 
+        /// <summary>Updates open Workshop for railway Start Menu.</summary>
+        /// <param name="session">Layout session to use.</param>
+        /// <param name="save">Named Layout Summary value supplied as save.</param>
         void OpenWorkshop(LayoutSession session, NamedLayoutSummary save = null)
         {
-            if (opening) return;
+            if (opening)
+                return;
             opening = true;
-            try { WorkshopLaunch.Open(session, save); }
+            try
+            {
+                WorkshopLaunch.Open(session, save);
+            }
             catch (Exception e)
             {
                 opening = false;
@@ -158,6 +255,9 @@ namespace ModelRailway
             }
         }
 
+        /// <summary>Updates open Page for railway Start Menu.</summary>
+        /// <param name="heading">Text used as the heading for this operation.</param>
+        /// <param name="backAction">Action value supplied as back Action.</param>
         void OpenPage(string heading, Action backAction)
         {
             EventSystem.current?.SetSelectedGameObject(null);
@@ -174,9 +274,12 @@ namespace ModelRailway
             Text(page, "Title", heading, 48, 57, InnerWidth, 52, 43, Palette.Paper);
             feedback = Text(page, "Feedback", "", 48, 441, InnerWidth, 66, 18, Palette.Accent);
             feedback.textWrappingMode = TextWrappingModes.Normal;
-            if (backAction != null) Button(page, "Back", 48, 521, 128, 52, backAction);
+            if (backAction != null)
+                Button(page, "Back", 48, 521, 128, 52, backAction);
         }
 
+        /// <summary>Saves list.</summary>
+        /// <returns>The Save List Rect Transform returned by this operation.</returns>
         RectTransform SaveList()
         {
             var outer = Rect(page, "Saved layouts", 48, 124, InnerWidth, 308);
@@ -199,6 +302,12 @@ namespace ModelRailway
             return content;
         }
 
+        /// <summary>Returns input from railway Start Menu.</summary>
+        /// <param name="name">Text used as the name for this operation.</param>
+        /// <param name="value">Text used as the value for this operation.</param>
+        /// <param name="x">Numeric x supplied to this operation.</param>
+        /// <param name="y">Numeric y supplied to this operation.</param>
+        /// <returns>The Input TMP_Input Field returned by this operation.</returns>
         TMP_InputField Input(string name, string value, float x, float y)
         {
             var image = Image(page, name, x, y, 260, 55, Palette.Ink);
@@ -219,8 +328,26 @@ namespace ModelRailway
             return field;
         }
 
-        UnityEngine.UI.Button Button(RectTransform parent, string label, float x, float y, float w, float h,
-            Action action, bool primary = false)
+        /// <summary>Returns button from railway Start Menu.</summary>
+        /// <param name="parent">Rect Transform value supplied as parent.</param>
+        /// <param name="label">Text used as the label for this operation.</param>
+        /// <param name="x">Numeric x supplied to this operation.</param>
+        /// <param name="y">Numeric y supplied to this operation.</param>
+        /// <param name="w">Numeric w supplied to this operation.</param>
+        /// <param name="h">Numeric h supplied to this operation.</param>
+        /// <param name="action">Action value supplied as action.</param>
+        /// <param name="primary">Whether primary is enabled.</param>
+        /// <returns>The Button Unity Engine.UI.Button returned by this operation.</returns>
+        UnityEngine.UI.Button Button(
+            RectTransform parent,
+            string label,
+            float x,
+            float y,
+            float w,
+            float h,
+            Action action,
+            bool primary = false
+        )
         {
             var image = Image(parent, label, x, y, w, h, primary ? Palette.Accent : Palette.Ink);
             var button = image.gameObject.AddComponent<UnityEngine.UI.Button>();
@@ -232,17 +359,49 @@ namespace ModelRailway
             colors.disabledColor = new Color(1f, 1f, 1f, 0.5f);
             button.colors = colors;
             button.interactable = action != null;
-            if (action != null) button.onClick.AddListener(() => action());
-            var title = Text(image.rectTransform, "Label", label, 0, 0, 0, 0, 22,
-                primary ? Palette.Ink : action == null ? Palette.Muted : Palette.Paper);
+            if (action != null)
+                button.onClick.AddListener(() => action());
+            var title = Text(
+                image.rectTransform,
+                "Label",
+                label,
+                0,
+                0,
+                0,
+                0,
+                22,
+                primary ? Palette.Ink
+                    : action == null ? Palette.Muted
+                    : Palette.Paper
+            );
             Stretch(title.rectTransform);
             title.rectTransform.offsetMin = new Vector2(18, 4);
             title.rectTransform.offsetMax = new Vector2(-18, -4);
             return button;
         }
 
-        TextMeshProUGUI Text(RectTransform parent, string name, string value, float x, float y, float w,
-            float h, float size, Color color)
+        /// <summary>Returns text from railway Start Menu.</summary>
+        /// <param name="parent">Rect Transform value supplied as parent.</param>
+        /// <param name="name">Text used as the name for this operation.</param>
+        /// <param name="value">Text used as the value for this operation.</param>
+        /// <param name="x">Numeric x supplied to this operation.</param>
+        /// <param name="y">Numeric y supplied to this operation.</param>
+        /// <param name="w">Numeric w supplied to this operation.</param>
+        /// <param name="h">Numeric h supplied to this operation.</param>
+        /// <param name="size">Numeric size supplied to this operation.</param>
+        /// <param name="color">Color value supplied as color.</param>
+        /// <returns>The Text Text Mesh Pro UGUI returned by this operation.</returns>
+        TextMeshProUGUI Text(
+            RectTransform parent,
+            string name,
+            string value,
+            float x,
+            float y,
+            float w,
+            float h,
+            float size,
+            Color color
+        )
         {
             var text = Rect(parent, name, x, y, w, h).gameObject.AddComponent<TextMeshProUGUI>();
             text.font = uiFont;
@@ -257,13 +416,38 @@ namespace ModelRailway
             return text;
         }
 
-        static UnityEngine.UI.Image Image(RectTransform parent, string name, float x, float y, float w, float h, Color color)
+        /// <summary>Returns image from railway Start Menu.</summary>
+        /// <param name="parent">Rect Transform value supplied as parent.</param>
+        /// <param name="name">Text used as the name for this operation.</param>
+        /// <param name="x">Numeric x supplied to this operation.</param>
+        /// <param name="y">Numeric y supplied to this operation.</param>
+        /// <param name="w">Numeric w supplied to this operation.</param>
+        /// <param name="h">Numeric h supplied to this operation.</param>
+        /// <param name="color">Color value supplied as color.</param>
+        /// <returns>The Image Unity Engine.UI.Image returned by this operation.</returns>
+        static UnityEngine.UI.Image Image(
+            RectTransform parent,
+            string name,
+            float x,
+            float y,
+            float w,
+            float h,
+            Color color
+        )
         {
             var image = Rect(parent, name, x, y, w, h).gameObject.AddComponent<UnityEngine.UI.Image>();
             image.color = color;
             return image;
         }
 
+        /// <summary>Returns rect from railway Start Menu.</summary>
+        /// <param name="parent">Transform value supplied as parent.</param>
+        /// <param name="name">Text used as the name for this operation.</param>
+        /// <param name="x">Numeric x supplied to this operation.</param>
+        /// <param name="y">Numeric y supplied to this operation.</param>
+        /// <param name="w">Numeric w supplied to this operation.</param>
+        /// <param name="h">Numeric h supplied to this operation.</param>
+        /// <returns>The Rect Rect Transform returned by this operation.</returns>
         static RectTransform Rect(Transform parent, string name, float x, float y, float w, float h)
         {
             var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
@@ -274,6 +458,8 @@ namespace ModelRailway
             return rect;
         }
 
+        /// <summary>Updates stretch for railway Start Menu.</summary>
+        /// <param name="rect">Rect Transform value supplied as rect.</param>
         static void Stretch(RectTransform rect)
         {
             rect.anchorMin = Vector2.zero;

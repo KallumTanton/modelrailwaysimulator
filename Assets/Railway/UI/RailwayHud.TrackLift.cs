@@ -6,13 +6,30 @@ namespace ModelRailway
 {
     public sealed partial class RailwayHud
     {
+        /// <summary>Lift Toolbar for this railway Hud.</summary>
         RectTransform liftToolbar;
-        TMP_Text liftReadout;
-        UnityEngine.UI.Button liftApply, liftNormal, liftShallow;
 
+        /// <summary>Lift Readout for this railway Hud.</summary>
+        TMP_Text liftReadout;
+
+        /// <summary>Cached Unity UI elements used to build and update the workshop HUD.</summary>
+        UnityEngine.UI.Button liftApply,
+            liftNormal,
+            liftShallow;
+
+        /// <summary>Builds lift Toolbar.</summary>
         void BuildLiftToolbar()
         {
-            liftToolbar = Panel("Elevate toolbar", canvas, 0, 0, 0, GradeToolbarHeight, Palette.Ink, true).rectTransform;
+            liftToolbar = Panel(
+                "Elevate toolbar",
+                canvas,
+                0,
+                0,
+                0,
+                GradeToolbarHeight,
+                Palette.Ink,
+                true
+            ).rectTransform;
             liftToolbar.anchorMin = Vector2.zero;
             liftToolbar.anchorMax = new Vector2(1, 0);
             liftReadout = Text("Elevate preview", liftToolbar, "", 12, 2, 560, 23, 14, Palette.Paper);
@@ -45,15 +62,21 @@ namespace ModelRailway
             }
         }
 
+        /// <summary>Refreshes lift Toolbar.</summary>
+        /// <param name="left">Numeric left supplied to this operation.</param>
+        /// <returns>The Refresh Lift Toolbar float returned by this operation.</returns>
         float RefreshLiftToolbar(float left)
         {
             liftToolbar.gameObject.SetActive(sim.LiftActive);
-            if (!sim.LiftActive) return 0;
+            if (!sim.LiftActive)
+                return 0;
             liftToolbar.offsetMin = new Vector2(left, DockHeight);
             liftToolbar.offsetMax = new Vector2(0, DockHeight + GradeToolbarHeight);
             var preview = sim.LiftPreview;
             bool allowed = preview?.Allowed == true;
-            liftReadout.text = FormattableString.Invariant($"Elevate {sim.LiftDeltaMm:+0;-0;0} mm  ·  {preview?.Message}");
+            liftReadout.text = FormattableString.Invariant(
+                $"Elevate {sim.LiftDeltaMm:+0;-0;0} mm  ·  {preview?.Message}"
+            );
             liftReadout.color = allowed ? Palette.Paper : Palette.Fault;
             liftApply.interactable = allowed;
             liftApply.image.color = allowed ? Palette.Green : Palette.Panel;

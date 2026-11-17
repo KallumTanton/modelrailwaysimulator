@@ -1,0 +1,6 @@
+C:\Unity\Projects\ModelRailwaySimulator\tools\SourceLint\obj\Debug\net8.0\SourceLint.csproj.AssemblyReference.cache
+C:\Unity\Projects\ModelRailwaySimulator\tools\SourceLint\obj\Debug\net8.0\SourceLint.GeneratedMSBuildEditorConfig.editorconfig
+C:\Unity\Projects\ModelRailwaySimulator\tools\SourceLint\obj\Debug\net8.0\SourceLint.AssemblyInfoInputs.cache
+C:\Unity\Projects\ModelRailwaySimulator\tools\SourceLint\obj\Debug\net8.0\SourceLint.AssemblyInfo.cs
+C:\Unity\Projects\ModelRailwaySimulator\tools\SourceLint\obj\Debug\net8.0\SourceLint.csproj.CoreCompileInputs.cache
+C:\Unity\Projects\ModelRailwaySimulator\tools\SourceLint\obj\Debug\net8.0\SourceLint.sourcelink.json

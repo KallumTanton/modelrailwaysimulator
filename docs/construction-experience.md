@@ -24,7 +24,7 @@ Four additions have separate stable IDs: `s38` (38 mm Short Straight), `s670` (6
 
 The preview never writes live poses, links, stock cursors, electrical state or history. Commit reevaluates against the current session, then applies the accepted geometry/topology and fitting cursor remapping to existing model objects. Snapshot/pose caching avoids repeated solver work for an unchanged preview. Runtime view meshes remain float/metre presentation only.
 
-The solver, nominal dimensions and explicit joint allowances are unchanged. Default fitting limits remain **0.25 mm per eligible joint and 2 mm total throughout a connected circuit**, configurable from Room and through track-system/catalogue/component profile assignments. No larger geometric connection tolerance was introduced. Save/load does not refit. CSV retains full precision and fitting metadata. Version 9 adds track elevation and preserves version 1–8 compatibility.
+The solver, nominal dimensions and explicit joint allowances are unchanged. Current play-testing defaults are **1 mm per eligible joint and 10 mm total throughout a connected circuit**, configurable from Room and through track-system/catalogue/component profile assignments. No larger geometric connection tolerance was introduced. Save/load does not refit. CSV retains full precision and fitting metadata. Version 9 added track elevation; later schema versions preserve it. Versions 1–20 remain supported.
 
 The construction validator checks endpoint joins and raised track clearance. It does not rotate or stretch track to compensate for angular mismatch. General track-body collision and automatic route finding are separate concerns.
 
@@ -34,7 +34,7 @@ Choose a free endpoint and a straight or curve. The bottom toolbar offers **Incr
 
 The preview shows the end height and slope. It rejects a run below the board, above the 80 mm pier limit, or into a point away from board level. A sampled clearance check requires 60 mm between track levels where raised routes overlap in plan. This allowance covers the current stock envelope and track structure.
 
-The support plan follows connected runs and uses the same sleeper stations as the track view. Normal and shallow modes use 24 and 30 sleeper intervals respectively. Level continuations inherit the preceding spacing. Piers shift away from a lower running path, so a crossing may leave a longer unsupported span. Spacing rebuilds from the saved track geometry and topology. Sculpted terrain will provide its own support surface in the landscaping milestone. The spacing and height reference is the [elevated track support set](https://uk.hornby.com/products/elevated-track-support-set-r909).
+The support plan follows connected runs and uses the same sleeper stations as the track view. Normal and shallow modes use 24 and 30 sleeper intervals respectively. Level continuations inherit the preceding spacing. Piers shift away from a lower running path, so a crossing may leave a longer unsupported span. Spacing rebuilds from the saved track geometry and topology. Landscape terrain can replace covered elevation supports when it is formed beneath selected track. The spacing and height reference is the [elevated track support set](https://uk.hornby.com/products/elevated-track-support-set-r909).
 
 ## Elevate existing track
 

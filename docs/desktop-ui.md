@@ -4,7 +4,7 @@ The workshop uses a compact uGUI/TMP shell at a 1920 × 1080 reference resolutio
 
 ## Tool layout
 
-The left rail is ordered Room, Board, Track, Power, Rolling Stock, Planning, Jobs. Each tool opens one scrollable flyout. Clicking the active tool again or pressing its close button collapses the flyout. The rail also scrolls when the window is short. Landscaping is labelled as an inactive future slot.
+The left rail is ordered Room, Board, Track, Power, Rolling Stock, Planning, Jobs. Each tool opens one scrollable flyout. Clicking the active tool again or pressing its close button collapses the flyout. The rail also scrolls when the window is short. Scenics includes the Landscape Canvas editor for terrain sculpting, track embankments, side slopes, canvas movement and terrain export; see [landscaping.md](landscaping.md).
 
 Room retains garage selection, templates and history capacity. Board owns dimensions and physical fitting limits, with a shortcut from Room. Track retains Straight/Curve/Point filtering, search, recent parts, continuation/entry controls and exact pose. Power retains placement and feeder actions. Rolling Stock retains locomotives, wagons and ramps. Planning retains measurements, clearance thresholds/findings and report export. Jobs lists operating jobs and shows ordered objectives as the player completes them. Existing internal `Stock` and `Plan` tab names remain accepted by `ShowTab`.
 
@@ -27,6 +27,8 @@ Navigation is presentation state and consumes no layout history. Board, fitting,
 The unrotated needle extends upward from the dial centre. The existing rotation maps 0% to the lower-left end of the notched arc, 50% to its upper midpoint and 100% to the lower-right end. Pointer input subtracts the RectTransform rectangle centre before calculating its angle, so non-centred UI pivots do not offset click/drag values. Input and needle rotation remain presentation boundaries; throttle remains a double and each completed gesture retains one history entry.
 
 ## Verification — 9 November 2026
+
+The figures below are the UI milestone results from that date. See [validation.md](validation.md) for the latest full-project suite totals.
 
 Unity 6000.6.6f1 and CLI 1.0.0-beta.17. Compilation completed with no errors or warnings. All eight existing verification suites passed: 583 core, 251 editing/coupling, 617 turnout, 128 conduction display, 610 template, 290 fitting, 1,340 construction and 11 planning assertions, totalling **3,830**.
 

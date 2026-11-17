@@ -23,7 +23,7 @@ Definitions and descriptions live in `Core/LayoutTemplates.cs`. Builders return 
 
 ## Verification
 
-Run **Railway > Verify layout templates**, or `ModelRailway.Editor.TemplateVerification.RunAll()` through the Unity CLI. Its 610 assertions verify advertised board bounds, exact reciprocal joins, all turnout ports, clear initial occupancy, both loop traversal directions, a complete running lap with constrained coupled stock, selected siding access and DC, ramp placement, bit-exact save/load, undersized-board rejection and template/board history restoration. Together with the existing suites, **2,061 assertions pass**.
+Run **Railway > Verify layout templates**, or `ModelRailway.Editor.TemplateVerification.RunAll()` through the Unity CLI. Its 610 assertions verify advertised board bounds, exact reciprocal joins, all turnout ports, clear initial occupancy, both loop traversal directions, a complete running lap with constrained coupled stock, selected siding access and DC, ramp placement, bit-exact save/load, undersized-board rejection and template/board history restoration. See [validation](validation.md) for the current combined suite total.
 
 Live Editor checks on 4 November 2026 confirmed:
 

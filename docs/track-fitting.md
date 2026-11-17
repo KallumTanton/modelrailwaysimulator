@@ -4,7 +4,7 @@ Track fitting is available through ordinary track placement, connected-circuit m
 
 ## Limits and configuration
 
-The prototype `TrackFittingProfile` defaults are:
+The current play-testing `TrackFittingProfile` defaults are:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ The prototype `TrackFittingProfile` defaults are:
 
 **Board > Physical Track Fitting** exposes both default limits, with a shortcut from Room. Changes are undoable and saved with the layout. Reducing a limit below an existing fit is rejected; it does not silently move or disconnect existing work. Zero disables the corresponding adjustment allowance. Templates retain the current fitting settings.
 
-These are physical millimetres, independent of scale ratio, gauge, renderer units or manufacturer. They are prototype allowances, not measured product specifications. Track compatibility is still checked by the existing connection layer; fitting does not make incompatible gauges connect.
+These are physical millimetres, independent of scale ratio, gauge, renderer units or manufacturer. The 1 mm / 10 mm values are intentional starting points from play testing and may be refined as more layouts are tested; they are not measured product specifications. Track compatibility is still checked by the existing connection layer; fitting does not make incompatible gauges connect.
 
 Each layout owns `layout.fitting`, a `TrackFittingSettings`. Resolution order, highest priority first:
 
@@ -50,9 +50,9 @@ Detaching or deleting a joint clears its adjustment on both ends, while preservi
 
 ## Persistence and exports
 
-Layout version 5 introduced persisted profile assignments, per-instance overrides, generic system/catalogue identities and each port's `jointAdjustmentsMm`. The current version 9 schema retains them and also stores track elevation. Dimensions, poses, profiles and adjustments use invariant `R` double formatting and the existing .NET JSON reader. Loading validates eligibility, limits, reciprocal values, effective 3D endpoint closure and the total circuit budget. It restores the recorded solution and does not rerun the solver.
+Layout version 5 introduced persisted profile assignments, per-instance overrides, generic system/catalogue identities and each port's `jointAdjustmentsMm`. Version 9 added track elevation, and versions 10–20 retain both elevation and fitting data. Dimensions, poses, profiles and adjustments use invariant `R` double formatting and the existing .NET JSON reader. Loading validates eligibility, limits, reciprocal values, effective 3D endpoint closure and the total circuit budget. It restores the recorded solution and does not rerun the solver.
 
-Versions 1–4 still load with zero adjustments and the prototype default profile; versions 1–8 load track elevation as zero. Their original dimensions, origins, links and legacy turnout geometry remain intact. Re-saving uses version 9. Existing version 4 geometry/frog metadata remains required and unchanged.
+Versions 1–4 still load with zero adjustments and the prototype default profile; versions 1–8 load track elevation as zero. Their original dimensions, origins, links and legacy turnout geometry remain intact. Re-saving selects schema version 18, 19 or 20 according to whether the layout contains terrain and whether a canvas has moved. Existing version 4 geometry/frog metadata remains required and unchanged.
 
 Construction CSV preserves the original authored length/radius/angle columns and adds 3D track poses/endpoints, per-port adjustments, fitted route lengths, profile identity, per-joint limit and circuit limit. Values are exported in millimetres without display rounding. A joint appears at both connected ports, so consumers must count it only once when summing a circuit.
 
@@ -60,11 +60,13 @@ Construction CSV preserves the original authored length/radius/angle columns and
 
 Run `ModelRailway.Editor.TrackFittingVerification.RunAll()` or **Railway > Verify physical track fitting**, together with the existing core, editing/coupling, turnout, template and conduction suites.
 
-The fitting suite covers the 1,006/1,005 mm example; exact four-joint capacity; joint and circuit budget rejection; unchanged authored geometry; physical continuity in both directions; full laps and coupled running; reversed joins; multi-loop budgets; repeated reconnection; occupied layouts; atomic failure; component/system/catalogue precedence; different physical gauges and scale ratios; malformed save rejection; versions 1–8; bit-exact version 9, undo/redo and detached-layout round trips; and exact circles remaining unchanged.
+The fitting suite covers the 1,006/1,005 mm example; exact four-joint capacity; joint and circuit budget rejection; unchanged authored geometry; physical continuity in both directions; full laps and coupled running; reversed joins; multi-loop budgets; repeated reconnection; occupied layouts; atomic failure; component/system/catalogue precedence; different physical gauges and scale ratios; malformed save rejection; legacy versions; bit-exact saves, undo/redo and detached-layout round trips; and exact circles remaining unchanged.
 
-### Verified in Unity — 8 November 2026
+### Latest verification — 17 November 2026
 
-Unity 6000.6.6f1 and Unity CLI 1.0.0-beta.17 compiled the implementation successfully. All six suites passed: 290 fitting + 583 core + 251 editing/coupling + 617 turnout + 610 template + 128 conduction assertions = **2,479 assertions**.
+Unity 6000.6.6f1 and Unity CLI 1.0.0-beta.17 compiled the implementation with zero errors or warnings. The fitting suite passes **315 assertions**. See [validation](validation.md) for the current results across all suites.
+
+### Live fitting checks — 8 November 2026
 
 Live Play-mode checks used the production final-piece placement and Room button handlers. The 1,006/1,005 mm example closed with 1.0828427123669342 mm accumulated adjustment and a largest joint of 0.19999999998010018 mm. Placement undo/redo restored the complete before/after JSON exactly. Applying 0.3/2.5 mm limits, undoing to 0.25/2 mm, redoing and rejecting 0.01/0.1 mm limits all behaved correctly.
 
