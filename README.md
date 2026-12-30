@@ -2,6 +2,20 @@
 
 A Unity 3D model railway planning and analogue running prototype, with circuit editing, undo/redo, tension-lock coupling and shunting. Built in Unity **6000.6.6f1**, URP 17.6, Input System 1.20 and uGUI/TMP. Workshop, track, controllers and rolling stock use primitive/procedural geometry.
 
+## Prototype Branding - RailFoundry
+
+**RailFoundry Model Railway Studio** is the prototype brand for a virtual workshop where modellers can design, build, and run authentic model railway layouts. The idea is to plan baseboards, test track geometry and analogue wiring, and try ideas before buying physical components.
+
+**Tagline:** *Design It. Build It. Run It.*
+
+![RailFoundry brand board showing logo variations, colours, typography, feature icons, and model railway imagery](RailFoundry%20Model%20Railway%20Brand%20Board.png)
+
+- **Logo:** A cream-and-gold turnout motif, with stacked and horizontal wordmarks and an **RF** monogram for the app icon.
+- **Colours:** Rail Navy `#0D2233`, Steel Grey `#546572`, Foundry Gold `#D4A64A`, Paper Cream `#F6EEDD`, and Heritage Red `#7A2E24`.
+- **Typography:** Merriweather Bold (or a similar slab serif) for headings and Inter for UI and body text.
+- **Feature icons:** Track for **Design**, a hammer for **Build**, a train for **Run**, a lightning bolt for **Electrics**, and a crossed ruler and pencil for **Evaluate**.
+- **Tone and imagery:** Practical, creative, and true to the hobby, while welcoming casual players and experienced modellers. Warm workbench lighting and detailed miniature railway scenes illustrate the brand direction, not the simulator's in-game graphics.
+
 ## Run
 
 Open **Assets/Railway/Scenes/StartMenu.unity** and press **Play**. Choose **New Game** to pick the Garage (5 × 6 m), Attic (3 × 6 m), or Garden (8 × 8 m) and enter baseboard dimensions in millimetres. **Load Game** opens a named save in its saved room.
