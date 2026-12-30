@@ -16,6 +16,16 @@ A Unity 3D model railway planning and analogue running prototype, with circuit e
 - **Feature icons:** Track for **Design**, a hammer for **Build**, a train for **Run**, a lightning bolt for **Electrics**, and a crossed ruler and pencil for **Evaluate**.
 - **Tone and imagery:** Practical, creative, and true to the hobby, while welcoming casual players and experienced modellers. Warm workbench lighting and detailed miniature railway scenes illustrate the brand direction, not the simulator's in-game graphics.
 
+## Pre-Alpha 7-Day Sprint Plan for Claude Code
+
+The next milestone is a private Windows x64 pre-alpha (`0.1.0-prealpha.1`) that testers can use to build a layout, run trains, and save and reopen their work without guidance. The sprint has three priorities:
+
+- **More scales and gauges:** Expand beyond OO to N (9 mm), HO (16.5 mm, the same gauge as OO), and O (32 mm). Players choose one scale per layout, with matching track, rolling stock, and starter templates. Existing OO saves should still load.
+- **Digital Command Control (DCC):** Keep analogue DC and add DCC command stations and addressable locomotive decoders so multiple trains can run independently on the same powered circuit. Include track power controls and an emergency stop, and prevent DC and DCC supplies from sharing a circuit.
+- **A more compact desktop UI:** Group tools by **Build**, **Operate**, and **Plan**. Use collapsible panels, searchable catalogues, and controls that reflect the selected object to leave more room for the layout. The controller dock adapts to DC or DCC.
+
+The sprint starts with a baseline Windows build, freezes new features after Day 5, then focuses on regression testing and standalone play before distributing the build privately with a quick-start guide and feedback channel. See the [full seven-day sprint plan](docs/PreAlphaSevenDaySprint.md) for daily milestones and release criteria.
+
 ## Run
 
 Open **Assets/Railway/Scenes/StartMenu.unity** and press **Play**. Choose **New Game** to pick the Garage (5 × 6 m), Attic (3 × 6 m), or Garden (8 × 8 m) and enter baseboard dimensions in millimetres. **Load Game** opens a named save in its saved room.
